@@ -13,7 +13,7 @@ import {
   tuningPath,
 } from "../lib/config.js";
 import { checkScale, renderPayload } from "../lib/payload.js";
-import { buildEntryYaml, validateEntryYaml } from "../lib/entry.js";
+import { buildEntryYaml, validateEntryYaml, appendManagedBlock, removeManagedBlock, hasManagedBlock } from "../lib/entry.js";
 import { readPurgeRetryState, resolveRetryOwner } from "../lib/purge-bridge.js";
 import { RETIRE_PLACEHOLDER, applyRetire, planRetire, revertRetire } from "../lib/retire.js";
 
@@ -214,6 +214,54 @@ function cmdPurge() {
   return 0;
 }
 
+/** profile 的 patch 文件路径。可用 --file 覆盖（web 等其它 profile）。 */
+function profilePatchPath() {
+  return flag("file", path.join(dshHome(), "profiles", "desktop", "cordis.patch.yml"));
+}
+
+/**
+ * 幂等安装：把受管块追加到 profile patch 文件。
+ * 用 Node 写 UTF-8 无 BOM，绕开 PowerShell 5.1 `-Encoding utf8` 会塞 BOM 把 YAML 弄坏的问题。
+ */
+function cmdInstall() {
+  const cfg = buildConfig();
+  const file = profilePatchPath();
+  if (argv.includes("--dry-run")) {
+    let current = "";
+    try {
+      current = fs.readFileSync(file, "utf8");
+    } catch {
+      current = "";
+    }
+    console.log(JSON.stringify({ dryRun: true, file, alreadyInstalled: hasManagedBlock(current) }, null, 2));
+    console.log(buildEntryYaml(cfg));
+    return 0;
+  }
+  const r = appendManagedBlock(file, cfg);
+  console.log(JSON.stringify(r, null, 2));
+  if (r.action === "appended") {
+    console.log("下一步：node bin/cli.mjs retire   # 退役旧的 prompt-inject.md");
+    console.log("然后重启 DSH");
+  }
+  return 0;
+}
+
+function cmdUninstall() {
+  const file = profilePatchPath();
+  if (argv.includes("--dry-run")) {
+    let current = "";
+    try {
+      current = fs.readFileSync(file, "utf8");
+    } catch {
+      current = "";
+    }
+    console.log(JSON.stringify({ dryRun: true, file, present: hasManagedBlock(current) }, null, 2));
+    return 0;
+  }
+  console.log(JSON.stringify(removeManagedBlock(file), null, 2));
+  return 0;
+}
+
 const table = {
   check: cmdCheck,
   render: cmdRender,
@@ -221,6 +269,8 @@ const table = {
   tune: cmdTune,
   sync: cmdSync,
   entry: cmdEntry,
+  install: cmdInstall,
+  uninstall: cmdUninstall,
   retire: cmdRetire,
   revert: cmdRevert,
   purge: cmdPurge,
@@ -231,7 +281,7 @@ const table = {
 const fn = table[cmd];
 if (!fn) {
   console.log(
-    "usage: dsh-exec <check|render|status|tune|sync|entry|retire|revert|purge|on|off> [--preset dev] [--source DIR]",
+    "usage: dsh-exec <check|render|status|tune|sync|entry|install|uninstall|retire|revert|purge|on|off> [--preset dev] [--source DIR] [--file PATCH] [--dry-run]",
   );
   process.exit(1);
 }

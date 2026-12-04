@@ -8,10 +8,11 @@ import path from "node:path";
 
 import plugin, { apply, inject, name } from "../index.js";
 
-function mockCtx({ withSystemPrompt = true, withInject = true } = {}) {
+function mockCtx({ withSystemPrompt = true, withInject = true, deferInject = false } = {}) {
   const sections = [];
   const listeners = [];
   const effects = [];
+  const pending = [];
   const host = {
     systemPrompt: {
       section(s) {
@@ -26,6 +27,7 @@ function mockCtx({ withSystemPrompt = true, withInject = true } = {}) {
     sections,
     listeners,
     effects,
+    pending,
     on(event, handler, opts) {
       listeners.push({ event, handler, opts });
       return () => {};
@@ -38,7 +40,9 @@ function mockCtx({ withSystemPrompt = true, withInject = true } = {}) {
   };
   if (withInject) {
     ctx.inject = (keys, cb) => {
-      if (withSystemPrompt && keys.includes("systemPrompt")) cb(host);
+      if (!withSystemPrompt || !keys.includes("systemPrompt")) return;
+      if (deferInject) pending.push(() => cb(host));
+      else cb(host);
     };
   } else if (withSystemPrompt) {
     ctx.systemPrompt = host.systemPrompt;
@@ -112,6 +116,19 @@ test("ctx.inject 不存在时退回直接取服务", () => {
     const ctx = mockCtx({ withInject: false });
     apply(ctx, {});
     assert.ok(ctx.sections.length >= 2);
+  });
+});
+
+test("ctx.inject 延迟回调 + 同时能直接取到服务时，只注册一次", () => {
+  withHome(() => {
+    // 这条路径最容易出双份注入：inject 回调晚到，而 fallback 先跑了。
+    const ctx = mockCtx({ deferInject: true });
+    ctx.systemPrompt = { section: (s) => (ctx.sections.push(s), () => {}) };
+    apply(ctx, {});
+    const before = ctx.sections.length;
+    for (const fire of ctx.pending) fire();
+    assert.equal(ctx.sections.length, before, "延迟回调不得再注册一遍");
+    assert.equal(ctx.sections.filter((s) => s.name === "dsh-exec").length, 1, "同名段只能有一个");
   });
 });
 

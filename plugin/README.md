@@ -142,31 +142,44 @@ node bin/cli.mjs purge    # 看 purge 是否开着、最终归属是谁
 ## 安装
 
 ```powershell
-# 1) 备份
+# 1) 备份 profile 的 patch 文件
 Copy-Item "$env:USERPROFILE\.dsh\profiles\desktop\cordis.patch.yml" `
           "$env:USERPROFILE\.dsh\profiles\desktop\cordis.patch.yml.bak-exec" -Force
 
 # 2) 放插件（含自带 payload，装完不依赖仓库路径）
 $dst = "$env:USERPROFILE\.dsh\profiles\desktop\node_modules\dsh-exec"
 New-Item -ItemType Directory -Force -Path $dst | Out-Null
-Copy-Item ".\plugin\*" $dst -Recurse -Force
+Copy-Item "D:\桌面文件\反代\dsh-inject\plugin\*" $dst -Recurse -Force
 
-# 3) 生成并追加条目（insert 形式，不能省）
-node .\plugin\bin\cli.mjs entry --preset dev | Add-Content `
-  "$env:USERPROFILE\.dsh\profiles\desktop\cordis.patch.yml" -Encoding utf8
+# 3) 写入条目（幂等，自动用 insert 形式，UTF-8 无 BOM）
+node "D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs" install --dry-run   # 先预演
+node "D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs" install
 
 # 4) 退役旧的 prompt-inject.md（备份 + 占位），否则会双份注入
-node .\plugin\bin\cli.mjs retire
+node "D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs" retire --dry-run
+node "D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs" retire
 
 # 5) 重启 DSH
 ```
 
-想让插件在 `pnpm install` 之后仍然存在，就别手工拷目录，改成和 purge 一样的装法：
+**别用 `Add-Content -Encoding utf8` 手写 YAML**：PowerShell 5.1 会在文件中间塞 BOM，YAML 直接坏掉。`install` 用 Node 写，且按标记幂等——重复执行不会出现第二块。
+
+卸载：
+
+```powershell
+node "D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs" uninstall
+```
+
+`uninstall` 只删受管块，实测删完与原文件**逐字节一致**。
+
+### 装法与 purge 一致时（推荐长期用）
+
+手工拷目录在下次 `pnpm install` 后可能被清掉。要像 purge 一样作为依赖安装：
 
 ```powershell
 cd .\plugin
 npm pack                                   # 产出 dsh-exec-0.1.0.tgz
-# 然后在 profile/package.json 的 dependencies 里加
+# 在 profile/package.json 的 dependencies 里加
 #   "dsh-exec": "file:<tgz 的绝对路径>"
 # 再在 profile 目录执行 pnpm install
 ```

@@ -148,7 +148,13 @@ export function apply(ctx, rawConfig = {}) {
     if (problems.length) console.warn("[dsh-exec] payload scale:", problems.join("; "));
 
     const render = createRenderer(effective);
+    // 幂等闸门：ctx.inject 的回调可能是同步触发，也可能在服务就绪后异步触发；
+    // 而下面还有一条"直接取服务"的 fallback。两条都成立时会重复注册同名 section，
+    // 轻则正文翻倍，重则 section 名冲突抛错。用一个闭包标记挡住。
+    let sectionsMounted = false;
     const mountSections = (host) => {
+      if (sectionsMounted) return;
+      sectionsMounted = true;
       try {
         const disposers = registerSections(host, effective, render, audit);
         if (typeof ctx?.effect === "function") {
