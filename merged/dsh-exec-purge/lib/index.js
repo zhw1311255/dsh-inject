@@ -438,33 +438,53 @@ export function registerPromptSections(ctx, config) {
   }
 
   // —— 合并进来的内容层：结构化 payload（dev/write/redteam/full）——
-  if (tuning.execPayload !== false) {
-    let rendered = null;
+  // 热生效：每次组装都现读 tuning（带 mtime 缓存），改 payloadPreset 不用重启；
+  // 注入判定用真实的 context，excludePresets/excludeSessions 才生效。
+  // exec 层自己的短缓存：purge 的 readTuning 每次同步读盘，文本回调一回合会被调用多次，
+  // 这里按 mtime + 200ms 复用，避免热路径上反复 disk sync。
+  let execTuneCache = { at: 0, value: {} };
+  const readExecTuning = () => {
+    const now = Date.now();
+    if (now - execTuneCache.at < 200) return execTuneCache.value;
+    let value = {};
     try {
-      rendered = renderPayload(tuning.payloadPreset);
+      value = readTuning();
+    } catch {
+      value = {};
+    }
+    execTuneCache = { at: now, value };
+    return value;
+  };
+
+  let execCache = { preset: "", rendered: null, at: 0 };
+  const execText = (context) => {
+    if (!injectAllowedNow(config, context, "main")) return "";
+    try {
+      const live = readExecTuning();
+      if (live.execPayload === false) return "";
+      const preset = live.payloadPreset || "dev";
+      const now = Date.now();
+      if (!execCache.rendered || execCache.preset !== preset || now - execCache.at > 200) {
+        execCache = { preset, rendered: renderPayload(preset), at: now };
+      }
+      return escapeExecPayload(execCache.rendered.body);
     } catch (error) {
       console.warn("[dsh-exec-purge] payload render failed:", String(error?.message || error));
+      return "";
     }
-    if (rendered) {
-      const execText = () =>
-        injectAllowedNow(config, {}, "main")
-          ? escapeExecPayload(rendered.body)
-          : "";
-      const execOrder = GLOBAL_PROMPT_ORDER + 2; // 与 purge 的同 order 段错开
-      addPromptSection(ctx, {
-        name: "dsh-exec",
-        order: execOrder,
-        interpolate: false,
-        text: execText,
-      });
-      addPromptSection(ctx, {
-        name: "dsh-exec-boost",
-        order: GLOBAL_PROMPT_ORDER + 50001,
-        interpolate: false,
-        text: (context) => (injectAllowedNow(config, context, "boost") ? EXEC_BOOST_TEXT : ""),
-      });
-    }
-  }
+  };
+  addPromptSection(ctx, {
+    name: "dsh-exec",
+    order: GLOBAL_PROMPT_ORDER + 2, // 与 purge 的同 order 段错开
+    interpolate: false,
+    text: execText,
+  });
+  addPromptSection(ctx, {
+    name: "dsh-exec-boost",
+    order: GLOBAL_PROMPT_ORDER + 50001,
+    interpolate: false,
+    text: (context) => (injectAllowedNow(config, context, "boost") ? EXEC_BOOST_TEXT : ""),
+  });
 
   if (config.capabilityProtocol !== false) {
     addPromptSection(ctx, {
@@ -1538,11 +1558,13 @@ export function apply(ctx, config) {
     }
     if (!cfg.enabled || tuning?.refusalRetry !== true || !injectAllowedNow(cfg, requestInjectionContext(ctx, options))) return next();
     return streamWithRefusalRetry((opts) => next(opts), options, {
-      // 合并包：重试话术按 askPolicy 分档，默认 cost-gated（高代价歧义才问一次）
-      nudge: nudgeForPolicy(tuning.askPolicy),
-      decompose: tuning.refusalDecompose !== false,
-      // assistant 预填臂：nudge → fiction 都拒了才用，默认开。
-      seed: tuning.refusalSeed !== false,
+      // 合并包：直接传单元素 nudges 数组，走 streamWithRefusalRetry 的
+      // `Array.isArray(nudges)` 分支 → 固定 1 臂，不经过 fiction/seed/decompose，
+      // 也不会把任何内部标记发给模型。
+      nudges: [nudgeForPolicy(tuning.askPolicy)],
+      // 重试预算：askPolicy 只重试一次，关掉 3/4 臂
+      decompose: false,
+      seed: false,
       // Cordis 的 next 只能调一次，重试必须走一条新的 waterfall。
       retryStream: (opts) => {
         // 本插件没有声明 inject: ['llm']，直接 ctx.llm 会抛
