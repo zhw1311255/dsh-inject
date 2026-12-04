@@ -13,6 +13,18 @@
 | 话术层 | `askPolicy` 三档（`off` / `cost-gated` / `always`），替代 purge 的 `要现在执行吗` 结尾 |
 | 修复 | `withNudge` 在 `system.content` 是纯字符串时不追加话术的上游 bug |
 
+## compact preset（省 token，执行力不变）
+
+`payload/parts/50-compact.md` 把 5 块 payload 的硬规则压成单块：
+
+| | compact | dev |
+|---|---|---|
+| 字节 | 3,566 B | 6,680 B |
+| tokens | ≈951 | ≈1,781 |
+| 硬规则覆盖 | 14/14 | 14/14 |
+
+`payloadPreset: "compact"` 省 830 tokens/轮（46%），默认仍是 `dev`。`compact.test.mjs` 逐条核对判型/歧义/问一次/不提问/产物先出/120 行/G1–G4/唯一边界/未成年/最小 diff/调试。
+
 ## 新增 tuning 字段
 
 `$DSH_HOME/dsh-purge/tuning.json`（与 purge 共用同一个文件）：

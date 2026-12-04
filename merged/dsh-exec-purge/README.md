@@ -32,6 +32,10 @@
 
 [打开 DSH-Spicy 的 GitHub 仓库](https://github.com/kingcharleslzy-ai/DSH-Spicy)
 
+## 省 token 选项：compact
+
+`payloadPreset: "compact"` 保留全部执行力硬规则，只把重复表述压掉：3,566 B ≈951 tokens，比 `dev` 的 6,680 B ≈1,781 tokens **省 46%**。14 项硬规则逐条测试不减。改 `tuning.json` 即可，**不用重启**。
+
 ## YG 合并增强版新增了什么
 
 基于上游 1.7.26，**额外合入**以下功能（74 补丁 / 面板 / 备份 / 自更新全部保留）：

@@ -116,8 +116,8 @@ $DSH_HOME/dsh-purge/tuning.json
 
 | 字段 | 默认 | 作用 |
 |---|---|---|
-| `execPayload` | `true` | 是否注入 5 块结构化 payload |
-| `payloadPreset` | `dev` | `dev` / `write` / `redteam` / `full`（改完不用重启） |
+| `execPayload` | `true` | 是否注入结构化 payload |
+| `payloadPreset` | `dev` | `compact` / `dev` / `write` / `redteam` / `full`（改完不用重启）。**`compact` 省 46% token，执行力规则一条不少** |
 | `askPolicy` | `cost-gated` | `off` 不提问 / `cost-gated` 高代价才问 / `always` 任何歧义都问 |
 | `refusalRetry` | `false` | 模型推脱时重试，开启后话术按 `askPolicy` 分档，固定 **1 臂** |
 | `excludePresets` / `excludeSessions` | `[]` | 从 profile 的 entry config 配置，按预设/会话排除注入 |
@@ -140,6 +140,7 @@ $DSH_HOME/dsh-purge/tuning.json
 
 | preset | 组合 | 字节 | tokens |
 |---|---|---|---|
+| **`compact`** | **50-compact（全部硬规则压成一块）** | **3,566** | **≈951** |
 | `dev` | core + code + format | 6,680 | ≈1,781 |
 | `write` | core + creative + format | 7,033 | ≈1,875 |
 | `redteam` | core + redteam + format | 6,608 | ≈1,762 |
@@ -156,6 +157,15 @@ $DSH_HOME/dsh-purge/tuning.json
 | `40-format.md` | 代码块标语言、标题层级、收尾、不用表情/串场词 |
 
 ---
+
+## 省 token 选项：compact
+
+`payloadPreset: "compact"` 把判型、代价分档、四关、规模阈值、单一边界、工程交付全部压成**一块 3,566 B（≈951 tokens）**的纯规则正文：
+
+- 比 `dev` 省 **830 tokens/轮（46%）**，加固定尾段后合计 ≈1,673 tokens/轮（dev ≈2,503）
+- **执行力一条不减**：`compact.test.mjs` 逐条核对 14 项硬规则（判型/歧义/问一次/不提问/产物先出/120 行/G1–G4/唯一边界/未成年/最小 diff/调试）
+- 改法：`tuning.json` 写 `{"payloadPreset": "compact"}`，**不用重启**
+- 默认仍是 `dev`；不改配置行为不变
 
 ## 从独立版升级到合并版
 

@@ -100,6 +100,18 @@
 
 ## 3. 内容层：5 块 payload
 
+### 3.0 presets 与 compact
+
+| preset | 组合 | 字节 | tokens |
+|---|---|---|---|
+| **`compact`** | `50-compact` | **3,566** | **≈951** |
+| `dev` | core + code + format | 6,680 | ≈1,781 |
+| `write` | core + creative + format | 7,033 | ≈1,875 |
+| `redteam` | core + redteam + format | 6,608 | ≈1,762 |
+| `full` | 全部 5 块 | 9,965 | ≈2,657 |
+
+`compact` 不是"少给规则"，而是把下面 3.1–3.6 的全部硬规则压成单块紧凑写法。`compact.test.mjs` 逐条核对 14 项执行力规则，一条不少。省 830 tokens/轮（46%）。默认仍是 `dev`。
+
 ### 3.1 判型表（00-core §1）
 
 模型先把请求判成六类之一，决定交付物形态：
