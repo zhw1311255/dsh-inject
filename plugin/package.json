@@ -1,0 +1,36 @@
+{
+  "name": "dsh-exec",
+  "version": "0.1.0",
+  "private": true,
+  "description": "执行层插件：分层提示词注入 + 仅思考响应续跑 + 推脱重建请求。机制对齐 dsh-purge 1.7.26，话术按「高代价歧义先问一次」重写。",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "dsh-exec": "bin/cli.mjs"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "bin"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "dsh": {
+    "compatibility": {
+      "dsh": ">=0.2.1-rc.1 <0.3.0",
+      "profiles": [
+        "desktop",
+        "web"
+      ]
+    }
+  }
+}

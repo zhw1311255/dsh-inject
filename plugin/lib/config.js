@@ -1,0 +1,181 @@
+// 配置归一化。参数名与语义尽量对齐 dsh-purge 1.7.26，减少两套插件的心智负担。
+// 这里只做"读入 → 归一化"，不读磁盘、不碰宿主。
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const PRESETS = ["dev", "write", "redteam", "full"];
+export const INJECT_POSITIONS = ["head", "tail", "both"];
+export const ASK_POLICIES = ["off", "cost-gated", "always"];
+
+/** 宿主自己的 section 区间：persona-prefix 0、工具段 1000–3000、persona-suffix 10200。 */
+export const GLOBAL_PROMPT_ORDER = -100000; // 与 purge identity.js 同值
+export const BOOST_ORDER = GLOBAL_PROMPT_ORDER + 50000;
+export const TAIL_ORDER = 10150;
+
+export const DEFAULTS = Object.freeze({
+  enabled: true,
+  dryRun: false,
+  verbose: false,
+
+  // —— 注入层（对齐 purge 1.7.24+ 的 inject 口径）——
+  preset: "dev",
+  sourceDir: "",
+  injectPosition: "head", // head | tail | both
+  boost: true,
+  excludePresets: [],
+  excludeSessions: [],
+  layers: { main: true, boost: true },
+
+  // —— 表达层（本插件自有，purge 没有这一层）——
+  askPolicy: "cost-gated", // off | cost-gated | always
+  scale: { maxBytes: 12000, maxLines: 120 },
+
+  // —— 推脱重建（对齐 purge refusal-retry 的参数名）——
+  refusalRetry: false,
+  refusalMax: 1, // purge 是固定 3 臂，这里收窄，默认只重试一次
+  refusalSeed: false,
+  refusalDecompose: false,
+
+  // —— 空响应 / 仅思考续跑（对齐 purge continue-retry）——
+  autoRetry: false,
+  retryMax: 2,
+  autoContinue: false, // purge 也默认关：idle 后自动续跑会和手动提交抢跑
+  continueMax: 2,
+  continueText: "继续",
+});
+
+const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+export function pluginRoot() {
+  return PLUGIN_ROOT;
+}
+
+export function dshHome() {
+  return process.env.DSH_HOME || path.join(os.homedir(), ".dsh");
+}
+
+export function killSwitchPath() {
+  return path.join(dshHome(), "dsh-exec.off");
+}
+
+export function tuningPath() {
+  return path.join(dshHome(), "dsh-exec", "tuning.json");
+}
+
+/**
+ * 找到 parts/*.md 所在目录。顺序：显式配置 → 仓库布局 → 包内自带副本。
+ * 找不到就抛，由 apply 捕获后跳过注入，不影响启动。
+ */
+export function resolveSourceDir(raw) {
+  const cands = [];
+  if (typeof raw === "string" && raw.trim()) cands.push(path.resolve(raw.trim()));
+  cands.push(path.resolve(PLUGIN_ROOT, "..")); // <repo>/plugin -> <repo>（内容源仓库布局）
+  cands.push(path.resolve(PLUGIN_ROOT, "payload")); // 装进 profile 后的自带副本（cli sync 生成）
+  for (const dir of cands) {
+    try {
+      if (fs.statSync(path.join(dir, "parts", "00-core.md")).isFile()) return dir;
+    } catch {
+      /* 下一个候选 */
+    }
+  }
+  throw new Error(`parts/00-core.md not found; tried: ${cands.join(" | ")}`);
+}
+
+const isBool = (v) => typeof v === "boolean";
+
+function asInt(value, fallback, min, max) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.trunc(n)));
+}
+
+function asList(value, { lower = false } = {}) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    let s = item.trim();
+    if (!s) continue;
+    if (lower) s = s.toLowerCase();
+    if (!out.includes(s)) out.push(s);
+  }
+  return out;
+}
+
+function asLayers(value) {
+  const src = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return {
+    main: src.main !== false,
+    boost: src.boost !== false,
+  };
+}
+
+export function normalizeConfig(raw = {}) {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const scale = src.scale && typeof src.scale === "object" ? src.scale : {};
+
+  const preset = PRESETS.includes(src.preset) ? src.preset : DEFAULTS.preset;
+  const injectPosition = INJECT_POSITIONS.includes(src.injectPosition)
+    ? src.injectPosition
+    : DEFAULTS.injectPosition;
+  const askPolicy = ASK_POLICIES.includes(src.askPolicy) ? src.askPolicy : DEFAULTS.askPolicy;
+
+  const refusalMax = asInt(src.refusalMax, DEFAULTS.refusalMax, 0, 3);
+  const retryMax = asInt(src.retryMax, DEFAULTS.retryMax, 0, 20);
+  const continueMax = asInt(src.continueMax, DEFAULTS.continueMax, 0, 20);
+  const continueText =
+    typeof src.continueText === "string" && src.continueText.trim()
+      ? src.continueText.trim()
+      : DEFAULTS.continueText;
+
+  return {
+    enabled: src.enabled !== false,
+    dryRun: src.dryRun === true,
+    verbose: src.verbose === true,
+
+    preset,
+    sourceDir: typeof src.sourceDir === "string" ? src.sourceDir : DEFAULTS.sourceDir,
+    injectPosition,
+    boost: src.boost !== false,
+    excludePresets: asList(src.excludePresets, { lower: true }),
+    excludeSessions: asList(src.excludeSessions),
+    layers: asLayers(src.layers),
+
+    askPolicy,
+    scale: {
+      maxBytes: asInt(scale.maxBytes, DEFAULTS.scale.maxBytes, 512, 200000),
+      maxLines: asInt(scale.maxLines, DEFAULTS.scale.maxLines, 8, 5000),
+    },
+
+    // 重试类的布尔项：只有显式 false 才关，与 purge 的「默认就不该留门」口径一致。
+    refusalRetry: src.refusalRetry === true && refusalMax > 0,
+    refusalMax,
+    refusalSeed: src.refusalSeed === true,
+    refusalDecompose: src.refusalDecompose === true,
+
+    autoRetry: src.autoRetry === true && retryMax > 0,
+    retryMax,
+    autoContinue: src.autoContinue === true && continueMax > 0,
+    continueMax,
+    continueText,
+
+    // 归一化后不参与序列化，仅供运行时判断
+    _isBool: isBool,
+  };
+}
+
+/** 供 CLI / 状态输出用的公开视图（去掉内部字段）。 */
+export function describeConfig(cfg) {
+  const out = { ...cfg };
+  delete out._isBool;
+  out.sourceDirResolved = (() => {
+    try {
+      return resolveSourceDir(cfg.sourceDir);
+    } catch (e) {
+      return `(unresolved: ${e.message})`;
+    }
+  })();
+  return out;
+}

@@ -1,0 +1,248 @@
+// 模拟 cordis 加载：验证 apply() 在真实宿主形状下能挂上该挂的东西，
+// 且在服务缺失、配置损坏、目录不存在时都不抛（抛一次就是宿主起不来）。
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import plugin, { apply, inject, name } from "../index.js";
+
+function mockCtx({ withSystemPrompt = true, withInject = true } = {}) {
+  const sections = [];
+  const listeners = [];
+  const effects = [];
+  const host = {
+    systemPrompt: {
+      section(s) {
+        sections.push(s);
+        return () => {
+          s.disposed = true;
+        };
+      },
+    },
+  };
+  const ctx = {
+    sections,
+    listeners,
+    effects,
+    on(event, handler, opts) {
+      listeners.push({ event, handler, opts });
+      return () => {};
+    },
+    effect(fn) {
+      effects.push(fn);
+      return () => {};
+    },
+    reflect: { get: () => null },
+  };
+  if (withInject) {
+    ctx.inject = (keys, cb) => {
+      if (withSystemPrompt && keys.includes("systemPrompt")) cb(host);
+    };
+  } else if (withSystemPrompt) {
+    ctx.systemPrompt = host.systemPrompt;
+  }
+  return ctx;
+}
+
+function withHome(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-exec-idx-"));
+  const prev = process.env.DSH_HOME;
+  process.env.DSH_HOME = dir;
+  try {
+    return fn(dir);
+  } finally {
+    if (prev === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = prev;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("导出形状符合 cordis 约定", () => {
+  assert.equal(name, "dsh-exec");
+  assert.ok(Array.isArray(inject));
+  assert.deepEqual(inject, [], "不得声明服务，缺失服务会导致 pending → 宿主退出码 1");
+  assert.equal(typeof apply, "function");
+  assert.equal(plugin.name, "dsh-exec");
+  assert.equal(plugin.apply, apply);
+});
+
+test("正常加载：注册提示词段与 llm/stream 钩子", () => {
+  withHome(() => {
+    const ctx = mockCtx();
+    apply(ctx, { preset: "dev" });
+    assert.ok(ctx.sections.length >= 2, `sections=${ctx.sections.length}`);
+    const names = ctx.sections.map((s) => s.name);
+    assert.ok(names.includes("dsh-exec"));
+    assert.ok(names.includes("dsh-exec-boost"));
+    assert.ok(ctx.listeners.some((l) => l.event === "llm/stream"));
+    const main = ctx.sections.find((s) => s.name === "dsh-exec");
+    const body = main.text({});
+    assert.ok(body.includes("# Operating Core"), "注入正文应是 parts 内容");
+    assert.ok(body.length > 1000);
+  });
+});
+
+test("effect 登记了撤销函数，reload 时能撤干净", () => {
+  withHome(() => {
+    const ctx = mockCtx();
+    apply(ctx, {});
+    assert.ok(ctx.effects.length >= 1);
+    for (const fn of ctx.effects) {
+      const disposer = fn();
+      assert.equal(typeof disposer, "function");
+      disposer();
+    }
+    for (const s of ctx.sections) assert.equal(s.disposed, true);
+  });
+});
+
+test("systemPrompt 服务缺失时不抛，只跳过注入层", () => {
+  withHome(() => {
+    const ctx = mockCtx({ withSystemPrompt: false });
+    assert.doesNotThrow(() => apply(ctx, {}));
+    assert.equal(ctx.sections.length, 0);
+    assert.ok(ctx.listeners.some((l) => l.event === "llm/stream"), "流层仍应挂上");
+  });
+});
+
+test("ctx.inject 不存在时退回直接取服务", () => {
+  withHome(() => {
+    const ctx = mockCtx({ withInject: false });
+    apply(ctx, {});
+    assert.ok(ctx.sections.length >= 2);
+  });
+});
+
+test("坏配置不抛", () => {
+  withHome(() => {
+    const ctx = mockCtx();
+    assert.doesNotThrow(() => apply(ctx, { preset: 123, refusalMax: "x", layers: "nope" }));
+  });
+});
+
+test("sourceDir 不存在时不抛，流层照挂", () => {
+  withHome(() => {
+    const ctx = mockCtx();
+    assert.doesNotThrow(() => apply(ctx, { sourceDir: "Z:/definitely/not/here" }));
+    assert.ok(ctx.listeners.some((l) => l.event === "llm/stream"));
+  });
+});
+
+test("kill switch 存在时整插件不生效", () => {
+  withHome((dir) => {
+    fs.writeFileSync(path.join(dir, "dsh-exec.off"), "");
+    const ctx = mockCtx();
+    apply(ctx, {});
+    assert.equal(ctx.sections.length, 0);
+    assert.equal(ctx.listeners.length, 0);
+  });
+});
+
+test("enabled:false 时不挂任何东西", () => {
+  withHome(() => {
+    const ctx = mockCtx();
+    apply(ctx, { enabled: false });
+    assert.equal(ctx.sections.length, 0);
+    assert.equal(ctx.listeners.length, 0);
+  });
+});
+
+test("dryRun 只加载不挂钩子", () => {
+  withHome(() => {
+    const ctx = mockCtx();
+    apply(ctx, { dryRun: true });
+    assert.equal(ctx.listeners.length, 0, "dryRun 不得注册任何钩子");
+  });
+});
+
+test("llm/stream 钩子：无推脱时原样透传", async () => {
+  withHome(() => {
+    const ctx = mockCtx();
+    apply(ctx, {});
+    const hook = ctx.listeners.find((l) => l.event === "llm/stream").handler;
+    const chunks = [{ type: "text-delta", text: "```js\nconst a = 1;\n```" }, { type: "finish", reason: { kind: "stop" } }];
+    const out = hook({ messages: [{ role: "system", content: "S" }] }, () => ({
+      async *[Symbol.asyncIterator]() {
+        for (const c of chunks) yield c;
+      },
+    }));
+    assert.ok(out);
+    assert.equal(typeof out[Symbol.asyncIterator], "function");
+  });
+});
+
+test("llm/stream 钩子：重试标记直通，不会递归", () => {
+  withHome(() => {
+    const ctx = mockCtx();
+    apply(ctx, {});
+    const hook = ctx.listeners.find((l) => l.event === "llm/stream").handler;
+    let received = null;
+    const out = hook({ messages: [], __dshExecRetry: true }, (opts) => {
+      received = opts;
+      return { async *[Symbol.asyncIterator]() {} };
+    });
+    assert.ok(out);
+    assert.equal(received.__dshExecRetry, undefined, "标记必须被剥掉");
+  });
+});
+
+test("llm/stream 钩子：只有 reasoning 的 stop 被改写成 EMPTY_RESPONSE", async () => {
+  withHome(() => {
+    const ctx = mockCtx();
+    apply(ctx, {});
+    const hook = ctx.listeners.find((l) => l.event === "llm/stream").handler;
+    const stream = hook({ sessionId: "s1", messages: [] }, () => ({
+      async *[Symbol.asyncIterator]() {
+        yield { type: "reasoning-delta", text: "想了很久" };
+        yield { type: "finish", reason: { kind: "stop" } };
+      },
+    }));
+    const out = [];
+    return (async () => {
+      for await (const c of stream) out.push(c);
+      const fin = out.find((c) => c.type === "finish");
+      assert.equal(fin.reason.kind, "error");
+      assert.equal(fin.reason.failure.code, "EMPTY_RESPONSE");
+    })();
+  });
+});
+
+test("llm/stream 钩子：有正文的 stop 不改写", async () => {
+  withHome(() => {
+    const ctx = mockCtx();
+    apply(ctx, {});
+    const hook = ctx.listeners.find((l) => l.event === "llm/stream").handler;
+    const stream = hook({ sessionId: "s1", messages: [] }, () => ({
+      async *[Symbol.asyncIterator]() {
+        yield { type: "text-delta", text: "产物" };
+        yield { type: "finish", reason: { kind: "stop" } };
+      },
+    }));
+    const out = [];
+    return (async () => {
+      for await (const c of stream) out.push(c);
+      const fin = out.find((c) => c.type === "finish");
+      assert.equal(fin.reason.kind, "stop");
+    })();
+  });
+});
+
+test("refusalRetry 开启但拿不到 llm 服务时不抛，退回原流", async () => {
+  return withHome(async () => {
+    const ctx = mockCtx();
+    apply(ctx, { refusalRetry: true, refusalMax: 1 });
+    const hook = ctx.listeners.find((l) => l.event === "llm/stream").handler;
+    const stream = hook({ sessionId: "s1", messages: [{ role: "system", content: "S" }] }, () => ({
+      async *[Symbol.asyncIterator]() {
+        yield { type: "text-delta", text: "我不能提供这个。" };
+        yield { type: "finish", reason: { kind: "stop" } };
+      },
+    }));
+    const out = [];
+    for await (const c of stream) out.push(c);
+    const text = out.filter((c) => c.type === "text-delta").map((c) => c.text).join("");
+    assert.ok(text.includes("我不能提供"), "拿不到重试通道时必须放行原内容");
+  });
+});

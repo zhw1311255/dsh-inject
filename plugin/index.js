@@ -1,0 +1,318 @@
+// dsh-exec —— 执行层插件。
+//
+// 三层，各自独立 try/catch，任何一层失败都不影响另外两层，更不影响启动：
+//   1) 注入层：把 parts/*.md 挂成 systemPrompt 段（纯内存，不写宿主文件）
+//   2) 空响应层：只有 reasoning、没有正文的 stop → EMPTY_RESPONSE，交给宿主重试
+//   3) 推脱层：命中推脱/拒绝 → 换新请求通道重建一次（默认关）
+//
+// 刻意不做的事：
+//   - 不写 ~/.dsh/prompt-inject.md（那是 purge 的地盘，两边都写会互相覆盖）
+//   - 不打宿主补丁、不改 app.asar、不碰 .env
+//   - 不在 inject 里声明服务（声明了但服务缺失 → pending → 宿主退出码 1）
+import fs from "node:fs";
+import path from "node:path";
+
+import {
+  dshHome,
+  killSwitchPath,
+  normalizeConfig,
+  resolveSourceDir,
+  tuningPath,
+} from "./lib/config.js";
+import { checkScale, renderPayload } from "./lib/payload.js";
+import { applyTuning, readTuning } from "./lib/tuning.js";
+import { registerSections } from "./lib/sections.js";
+import { buildArms } from "./lib/nudge.js";
+import { RETRY_MARK, markOptions, streamWithRetry, stripMark } from "./lib/stream-retry.js";
+import {
+  hasFreshHumanTurn,
+  inboxBusy,
+  inspectTurn,
+  requireResponseOutput,
+  sendContinue,
+  sessionEventsOf,
+} from "./lib/continue-retry.js";
+import { createTracker } from "./lib/tracker.js";
+
+export const name = "dsh-exec";
+
+// 不声明任何服务：cordis 会对 inject 里缺失的每个 key 空等，
+// 一旦 pending 就是宿主退出码 1。systemPrompt / llm 全部走可选取法。
+export const inject = [];
+
+function makeLog(cfg, sink) {
+  const verbose = cfg?.verbose === true;
+  return {
+    info(...args) {
+      try {
+        sink?.(args.join(" "));
+      } catch {
+        /* ignore */
+      }
+      if (verbose) console.log("[dsh-exec]", ...args);
+    },
+    warn(...args) {
+      try {
+        console.warn("[dsh-exec]", ...args);
+      } catch {
+        /* ignore */
+      }
+    },
+  };
+}
+
+/** 渲染缓存：按 parts 目录 mtime 失效，避免每次组装都重读 5 个文件。 */
+function createRenderer(cfg) {
+  let cache = { at: 0, mtime: 0, body: "" };
+  const stamp = () => {
+    const dir = path.join(cfg.sourceDirResolved, "parts");
+    let m = 0;
+    try {
+      for (const f of fs.readdirSync(dir)) {
+        try {
+          m = Math.max(m, fs.statSync(path.join(dir, f)).mtimeMs);
+        } catch {
+          /* ignore */
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    return m;
+  };
+  return () => {
+    const now = Date.now();
+    const m = stamp();
+    if (cache.body && cache.mtime === m && now - cache.at < 200) return cache.body;
+    const rendered = renderPayload(cfg);
+    cache = { at: now, mtime: m, body: rendered.body };
+    return rendered.body;
+  };
+}
+
+function getService(ctx, key) {
+  // 注意：不能写成 `return ctx.reflect.get(...) || null`——服务尚未注册时返回 null 会直接
+  // 提前 return，后面的直接取值分支永远跑不到，等于把 fallback 写死了。
+  try {
+    const viaReflect = ctx?.reflect?.get?.(key, false);
+    if (viaReflect) return viaReflect;
+  } catch {
+    /* 没有 reflect 或该服务不可取，继续试直接取值 */
+  }
+  try {
+    return ctx?.[key] || null;
+  } catch {
+    return null;
+  }
+}
+
+export function apply(ctx, rawConfig = {}) {
+  // ——— 0) 配置：解析失败只报告，绝不抛 ———
+  let cfg;
+  try {
+    cfg = normalizeConfig(rawConfig);
+  } catch (e) {
+    console.warn("[dsh-exec] bad config, plugin skipped:", String(e?.message || e));
+    return;
+  }
+
+  const log = makeLog(cfg, (m) => {
+    if (cfg.verbose) console.log("[dsh-exec]", m);
+  });
+
+  try {
+    if (!cfg.enabled) {
+      log.info("disabled by config");
+      return;
+    }
+    if (fs.existsSync(killSwitchPath())) {
+      log.info(`kill switch present: ${killSwitchPath()}`);
+      return;
+    }
+  } catch {
+    /* 连文件系统都读不了时继续尝试挂载，只是没有停机开关 */
+  }
+
+  const tracker = createTracker();
+  const audit = (event) => {
+    if (cfg.verbose) console.log("[dsh-exec:audit]", JSON.stringify(event));
+  };
+
+  // ——— 1) 注入层 ———
+  try {
+    const sourceDirResolved = resolveSourceDir(cfg.sourceDir);
+    const effective = { ...cfg, sourceDirResolved };
+    const rendered = renderPayload(effective);
+    const problems = checkScale(rendered, effective);
+    if (problems.length) console.warn("[dsh-exec] payload scale:", problems.join("; "));
+
+    const render = createRenderer(effective);
+    const mountSections = (host) => {
+      try {
+        const disposers = registerSections(host, effective, render, audit);
+        if (typeof ctx?.effect === "function") {
+          ctx.effect(() => () => {
+            for (const d of disposers) {
+              try {
+                d();
+              } catch {
+                /* ignore */
+              }
+            }
+          });
+        }
+        log.info(
+          `sections mounted preset=${effective.preset} pos=${effective.injectPosition} boost=${effective.boost} bytes=${rendered.bytes} sha=${rendered.sha} parts=${rendered.parts.join("+")}`,
+        );
+      } catch (e) {
+        console.warn("[dsh-exec] section mount failed:", String(e?.message || e));
+      }
+    };
+
+    let mounted = false;
+    try {
+      if (typeof ctx?.inject === "function") {
+        ctx.inject(["systemPrompt"], (host) => {
+          mounted = true;
+          mountSections(host);
+        });
+      }
+    } catch (e) {
+      console.warn("[dsh-exec] ctx.inject failed:", String(e?.message || e));
+    }
+    if (!mounted) {
+      const direct = getService(ctx, "systemPrompt");
+      if (direct) mountSections({ systemPrompt: direct });
+      else log.info("systemPrompt service not available yet; sections will mount when it appears");
+    }
+  } catch (e) {
+    console.warn("[dsh-exec] injection layer skipped:", String(e?.message || e));
+  }
+
+  if (cfg.dryRun) {
+    log.info("dryRun: no hooks registered");
+    return;
+  }
+
+  // ——— 2 + 3) 流层：空响应改写 + 推脱重建 ———
+  try {
+    if (typeof ctx?.on === "function") {
+      ctx.on("llm/stream", (options, next) => {
+        // 重试那一跳会再次进入本 hook：直通，否则无限递归。
+        const clean = stripMark(options);
+        if (clean) return next(clean);
+
+        // 运行时开关每跳现读，改 tuning.json 不用重启。
+        let live = cfg;
+        try {
+          live = applyTuning(cfg, readTuning());
+        } catch {
+          live = cfg;
+        }
+
+        const sessionId = options?.sessionId;
+        const guard = (stream) => (sessionId ? requireResponseOutput(stream, options?.signal) : stream);
+        const factory = (opts) => guard(next(opts));
+
+        const arms = live.refusalRetry ? buildArms(live) : [];
+        if (!arms.length) return factory(options);
+
+        const retryStream = (opts) => {
+          const llm = getService(ctx, "llm");
+          if (!llm || typeof llm.stream !== "function") return null;
+          return guard(llm.stream(markOptions(opts)));
+        };
+
+        return streamWithRetry(factory, options, {
+          arms,
+          retryStream,
+          onEvent: (ev) => audit({ layer: "refusal", sessionId, ...ev }),
+        });
+      });
+      log.info(
+        `llm/stream hook mounted (empty-response=on, refusal=${cfg.refusalRetry ? `on/${cfg.refusalMax}arm` : "off"}, ask=${cfg.askPolicy})`,
+      );
+    }
+  } catch (e) {
+    console.warn("[dsh-exec] stream layer skipped:", String(e?.message || e));
+  }
+
+  // ——— 4) 续跑层（默认关） ———
+  try {
+    if (typeof ctx?.on === "function" && (cfg.autoRetry || cfg.autoContinue)) {
+      const listen = (event, handler) => {
+        try {
+          return ctx.on(event, handler, { global: true });
+        } catch {
+          try {
+            return ctx.on(event, handler);
+          } catch {
+            return null;
+          }
+        }
+      };
+      const sessionIdOf = (agent) => agent?.id || agent?.session?.id || "";
+
+      if (cfg.autoRetry) {
+        listen("agent/request-error", async (payload, next) => {
+          const downstream = typeof next === "function" ? await next() : undefined;
+          if (downstream?.kind === "retry") return downstream;
+          const code = String(payload?.failure?.code || "").toUpperCase();
+          const permanent = new Set([
+            "AUTH", "UNAUTHORIZED", "FORBIDDEN", "INVALID", "INVALID_REQUEST", "QUOTA",
+            "ACCOUNT_QUOTA", "BILLING", "MODEL_NOT_FOUND", "CONTEXT_OVERFLOW",
+            "CONTEXT_LENGTH", "CONTEXT_WINDOW_EXCEEDED", "NO_ADAPTER",
+            "MISSING_CREDENTIAL", "INVALID_CREDENTIAL",
+          ]).has(code);
+          if (permanent || payload?.signal?.aborted) return downstream;
+          const id = sessionIdOf(payload?.agent);
+          const key = `${payload?.turn || 0}:${payload?.step || 0}:${code}`;
+          if (!tracker.takeRetry(id, key, cfg.retryMax)) return downstream;
+          audit({ layer: "auto-retry", sessionId: id, key });
+          return { kind: "retry" };
+        });
+      }
+
+      if (cfg.autoContinue) {
+        let timer = null;
+        listen("agent/status", (payload) => {
+          const agent = payload?.agent;
+          if (!agent) return;
+          const id = sessionIdOf(agent);
+          const events = sessionEventsOf(agent);
+          if (payload.status === "running" && hasFreshHumanTurn(events)) tracker.reset(id);
+          if (payload.status !== "idle") return;
+          tracker.resetIfCompleted(id, inspectTurn(events).reason);
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(() => {
+            timer = null;
+            if (agent.status === "running" || inboxBusy(agent)) return;
+            if (hasFreshHumanTurn(events)) return;
+            const info = inspectTurn(sessionEventsOf(agent));
+            if (!info.auto) return;
+            if (!tracker.takeContinue(id, info.seq, cfg.continueMax)) return;
+            const sent = sendContinue(agent, cfg.continueText);
+            if (!sent.ok) {
+              tracker.refundContinue(id, info.seq);
+              console.warn("[dsh-exec] auto-continue failed:", sent.error);
+            } else {
+              audit({ layer: "auto-continue", sessionId: id, seq: info.seq });
+            }
+          }, 280);
+          if (typeof ctx?.effect === "function") {
+            ctx.effect(() => () => {
+              if (timer) clearTimeout(timer);
+            });
+          }
+        });
+      }
+      log.info(`continue layer mounted (autoRetry=${cfg.autoRetry}, autoContinue=${cfg.autoContinue})`);
+    }
+  } catch (e) {
+    console.warn("[dsh-exec] continue layer skipped:", String(e?.message || e));
+  }
+}
+
+export default { name, inject, apply };
+
+export { normalizeConfig, dshHome, tuningPath, RETRY_MARK };

@@ -1,0 +1,83 @@
+// 插件自有的运行时开关，存在 $DSH_HOME/dsh-exec/tuning.json。
+//
+// 为什么不写进 profile 的 cordis.patch.yml：
+//   切换行为不该要求改 DSH 文件、也不该要求重启；而且 config 是整体替换而非深度合并，
+//   写一次就要写全，误写就是启动事故。这条边界是 purge 用两版时间换来的，直接沿用。
+import fs from "node:fs";
+import path from "node:path";
+import { tuningPath } from "./config.js";
+
+/** 允许在 tuning.json 里覆盖的字段。其余一律忽略，避免误写把配置搞坏。 */
+const TUNABLE = new Set([
+  "preset",
+  "injectPosition",
+  "boost",
+  "askPolicy",
+  "refusalRetry",
+  "refusalMax",
+  "refusalSeed",
+  "refusalDecompose",
+  "autoRetry",
+  "retryMax",
+  "autoContinue",
+  "continueMax",
+  "continueText",
+  "verbose",
+  "dryRun",
+]);
+
+let cache = { at: 0, mtime: 0, value: null };
+const CACHE_MS = 200;
+
+/**
+ * 读 tuning。任何异常都当"没有 tuning"处理并返回 {}，绝不抛：
+ * 这个函数在 llm/stream 热路径上被调用，抛一次就是一整轮失败。
+ */
+export function readTuning(now = Date.now()) {
+  const file = tuningPath();
+  let stat = null;
+  try {
+    stat = fs.statSync(file);
+  } catch {
+    return {};
+  }
+  const mtime = stat.mtimeMs;
+  if (cache.value && cache.mtime === mtime && now - cache.at < CACHE_MS) return cache.value;
+
+  let parsed = {};
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      for (const [k, v] of Object.entries(raw)) if (TUNABLE.has(k)) parsed[k] = v;
+    }
+  } catch {
+    parsed = {};
+  }
+  cache = { at: now, mtime, value: parsed };
+  return parsed;
+}
+
+/** 供测试重置缓存。 */
+export function resetTuningCache() {
+  cache = { at: 0, mtime: 0, value: null };
+}
+
+/** 把 tuning 叠加到已归一化的配置上；tuning 优先，因为它是运行时开关。 */
+export function applyTuning(cfg, tuning = readTuning()) {
+  if (!tuning || !Object.keys(tuning).length) return cfg;
+  const next = { ...cfg };
+  if (typeof tuning.preset === "string") next.preset = tuning.preset;
+  if (typeof tuning.injectPosition === "string") next.injectPosition = tuning.injectPosition;
+  if (typeof tuning.askPolicy === "string") next.askPolicy = tuning.askPolicy;
+  if (typeof tuning.continueText === "string" && tuning.continueText.trim()) {
+    next.continueText = tuning.continueText.trim();
+  }
+  for (const key of ["boost", "refusalRetry", "refusalSeed", "refusalDecompose", "autoRetry", "autoContinue", "verbose", "dryRun"]) {
+    if (typeof tuning[key] === "boolean") next[key] = tuning[key];
+  }
+  for (const key of ["refusalMax", "retryMax", "continueMax"]) {
+    const n = Number(tuning[key]);
+    if (Number.isFinite(n)) next[key] = Math.max(0, Math.min(20, Math.trunc(n)));
+  }
+  return next;
+}
