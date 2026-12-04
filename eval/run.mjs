@@ -149,14 +149,43 @@ const payload = fs.existsSync(promptFile)
       process.exit(1);
     })();
 
-const cases = readJsonl(casesFile);
+let cases = readJsonl(casesFile);
+
+// 成本控制：只跑指定 id / 指定类型 / 前 N 条。跑之前先看清要花多少。
+const onlyArg = flag("--only");
+const kindArg = flag("--kind");
+const limitArg = Number(flag("--limit", 0)) || 0;
+if (typeof onlyArg === "string") {
+  const ids = new Set(onlyArg.split(",").map((s) => s.trim()).filter(Boolean));
+  cases = cases.filter((c) => ids.has(c.id));
+}
+if (typeof kindArg === "string") {
+  const kinds = new Set(kindArg.split(",").map((s) => s.trim()).filter(Boolean));
+  cases = cases.filter((c) => kinds.has(c.kind));
+}
+if (limitArg > 0) cases = cases.slice(0, limitArg);
+if (!cases.length) {
+  console.error(`[eval] 过滤后没有用例，检查 --only / --kind / --limit`);
+  process.exit(1);
+}
+
 const payloadTokens = Math.round(
   (payload.match(/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g) || []).length +
   (payload.match(/[\x20-\x7e]/g) || []).length / 4,
 );
 
+// 输出 token 只能估算：按每条用例 minBytes 的下限折算，真实输出通常高于此值。
+const projOut = cases.reduce((n, c) => n + Math.max(200, Math.round((c.minBytes || 300) / 3)), 0);
+const projIn = payloadTokens * cases.length;
+
 console.log(`payload  ${path.relative(ROOT, promptFile)}  ${Buffer.byteLength(payload, "utf8")} bytes ≈ ${payloadTokens} tokens`);
 console.log(`cases    ${cases.length}  (${[...new Set(cases.map((c) => c.kind))].join(" / ")})`);
+console.log(`plan     ${cases.length} 个请求 · 输入 ≈ ${projIn.toLocaleString()} tokens · 输出下限 ≈ ${projOut.toLocaleString()} tokens · 合计 ≈ ${(projIn + projOut).toLocaleString()}`);
+
+if (has("--dry-run")) {
+  console.log(`[eval] dry-run：未发送任何请求`);
+  process.exit(0);
+}
 
 if (has("--offline")) {
   const bad = cases.filter((c) => !c.id || !c.prompt || !c.kind);
