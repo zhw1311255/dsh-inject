@@ -65,6 +65,7 @@ test("config 字段写全（宿主是整体替换，缺字段等于丢配置）"
     "refusalSeed",
     "refusalDecompose",
     "retryOwner",
+    "emptyResponseGuard",
     "autoRetry",
     "retryMax",
     "autoContinue",

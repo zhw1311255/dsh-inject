@@ -42,6 +42,9 @@ export const DEFAULTS = Object.freeze({
   retryOwner: "auto",
 
   // —— 空响应 / 仅思考续跑（对齐 purge continue-retry）——
+  // 把「只有 reasoning、没有正文」的 stop 改写成 EMPTY_RESPONSE，交给宿主重试。
+  // 独立开关：万一某个宿主版本不认这个错误码，可以只关它，不影响注入与推脱重建。
+  emptyResponseGuard: true,
   autoRetry: false,
   retryMax: 2,
   autoContinue: false, // purge 也默认关：idle 后自动续跑会和手动提交抢跑
@@ -154,6 +157,7 @@ export function normalizeConfig(raw = {}) {
     },
 
     // 重试类的布尔项：只有显式 false 才关，与 purge 的「默认就不该留门」口径一致。
+    emptyResponseGuard: src.emptyResponseGuard !== false,
     refusalRetry: src.refusalRetry === true && refusalMax > 0,
     refusalMax,
     refusalSeed: src.refusalSeed === true,

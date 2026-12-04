@@ -14,6 +14,7 @@ const TUNABLE = new Set([
   "boost",
   "askPolicy",
   "refusalRetry",
+  "emptyResponseGuard",
   "refusalMax",
   "refusalSeed",
   "refusalDecompose",
@@ -74,7 +75,7 @@ export function applyTuning(cfg, tuning = readTuning()) {
   if (typeof tuning.continueText === "string" && tuning.continueText.trim()) {
     next.continueText = tuning.continueText.trim();
   }
-  for (const key of ["boost", "refusalRetry", "refusalSeed", "refusalDecompose", "autoRetry", "autoContinue", "verbose", "dryRun"]) {
+  for (const key of ["boost", "refusalRetry", "emptyResponseGuard", "refusalSeed", "refusalDecompose", "autoRetry", "autoContinue", "verbose", "dryRun"]) {
     if (typeof tuning[key] === "boolean") next[key] = tuning[key];
   }
   for (const key of ["refusalMax", "retryMax", "continueMax"]) {

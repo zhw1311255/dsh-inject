@@ -246,6 +246,23 @@ test("llm/stream 钩子：有正文的 stop 不改写", async () => {
   });
 });
 
+test("emptyResponseGuard=false 时不改写 finish", async () => {
+  return withHome(async () => {
+    const ctx = mockCtx();
+    apply(ctx, { emptyResponseGuard: false });
+    const hook = ctx.listeners.find((l) => l.event === "llm/stream").handler;
+    const stream = hook({ sessionId: "s1", messages: [] }, () => ({
+      async *[Symbol.asyncIterator]() {
+        yield { type: "reasoning-delta", text: "只有思考" };
+        yield { type: "finish", reason: { kind: "stop" } };
+      },
+    }));
+    const out = [];
+    for await (const c of stream) out.push(c);
+    assert.equal(out.find((c) => c.type === "finish").reason.kind, "stop", "关掉后必须原样放行");
+  });
+});
+
 test("refusalRetry 开启但拿不到 llm 服务时不抛，退回原流", async () => {
   return withHome(async () => {
     const ctx = mockCtx();

@@ -218,7 +218,10 @@ export function apply(ctx, rawConfig = {}) {
         }
 
         const sessionId = options?.sessionId;
-        const guard = (stream) => (sessionId ? requireResponseOutput(stream, options?.signal) : stream);
+        const guard = (stream) =>
+          sessionId && live.emptyResponseGuard !== false
+            ? requireResponseOutput(stream, options?.signal)
+            : stream;
         const factory = (opts) => guard(next(opts));
 
         // 与 purge 协调：它开着 refusalRetry 时本插件让位，避免一次推脱触发两轮重试。

@@ -55,6 +55,7 @@ node bin/cli.mjs entry --preset dev > entry.yml
         refusalSeed: false
         refusalDecompose: false
         retryOwner: auto            # auto | self | purge
+        emptyResponseGuard: true    # 关掉则不改写仅思考响应
         autoRetry: false
         retryMax: 2
         autoContinue: false
@@ -100,6 +101,17 @@ node bin/cli.mjs on       # 删除
 ```
 
 `dsh-exec.off` 存在即整插件不生效，不需要改 yml、不需要卸载。
+
+### 分层故障开关
+
+出问题时按层关，不用整插件停：
+
+| 想要 | 怎么做 |
+|---|---|
+| 只关注入，保留流层 | `tune --dryRun` 不行（那会全关）；改条目 `layers: { main: false, boost: false }` |
+| 只关「仅思考响应」改写 | `tune --emptyResponseGuard false` |
+| 只关推脱重建 | `tune --refusalRetry false` |
+| 全关 | `cli off`（kill switch，立即生效） |
 
 ## 与 purge 共存
 
