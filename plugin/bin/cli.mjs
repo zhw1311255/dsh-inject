@@ -14,6 +14,8 @@ import {
 } from "../lib/config.js";
 import { checkScale, renderPayload } from "../lib/payload.js";
 import { buildEntryYaml, validateEntryYaml } from "../lib/entry.js";
+import { readPurgeRetryState, resolveRetryOwner } from "../lib/purge-bridge.js";
+import { RETIRE_PLACEHOLDER, applyRetire, planRetire, revertRetire } from "../lib/retire.js";
 
 const argv = process.argv.slice(2);
 const cmd = argv[0] || "status";
@@ -150,6 +152,68 @@ function cmdEntry() {
   return 0;
 }
 
+/**
+ * 退役 ~/.dsh/prompt-inject.md：备份原文件，写入一行非空占位。
+ *
+ * 不能直接删：purge 的 seedPromptInjectAtBoot 在文件缺失或为空时会补写它内置的
+ * 加密提示词，等于换了个更大的东西回来。
+ */
+function cmdRetire() {
+  const plan = planRetire();
+  if (plan.action === "missing") {
+    console.log(`nothing to retire: ${plan.file} 不存在（purge 将使用其内置默认）`);
+    return 0;
+  }
+  if (plan.action === "already") {
+    console.log(`already retired: ${plan.file}`);
+    return 0;
+  }
+  if (argv.includes("--dry-run")) {
+    console.log(JSON.stringify({ dryRun: true, ...plan }, null, 2));
+    return 0;
+  }
+  const r = applyRetire();
+  console.log(`retired ${r.file}`);
+  console.log(`  原文件 ${r.bytes} B 已备份 -> ${r.backup}`);
+  console.log(`  占位   ${Buffer.byteLength(RETIRE_PLACEHOLDER, "utf8")} B`);
+  console.log("  还原：node bin/cli.mjs revert --from <备份路径>");
+  return 0;
+}
+
+function cmdRevert() {
+  const from = flag("from");
+  if (!from) {
+    console.error("usage: revert --from <备份路径>");
+    return 1;
+  }
+  const r = revertRetire(from);
+  console.log(`restored ${r.restored} -> ${r.file}`);
+  return 0;
+}
+
+/** 只读查看 purge 的推脱开关与归属判定。 */
+function cmdPurge() {
+  const cfg = buildConfig();
+  const purge = readPurgeRetryState();
+  const decision = resolveRetryOwner(cfg, purge);
+  console.log(
+    JSON.stringify(
+      {
+        purge: {
+          tuning: purge.found || "(未找到 tuning.json，视同未开启)",
+          refusalRetry: purge.refusalRetry,
+        },
+        self: { refusalRetry: cfg.refusalRetry, refusalMax: cfg.refusalMax, retryOwner: cfg.retryOwner },
+        decision,
+        promptInject: planRetire(),
+      },
+      null,
+      2,
+    ),
+  );
+  return 0;
+}
+
 const table = {
   check: cmdCheck,
   render: cmdRender,
@@ -157,13 +221,18 @@ const table = {
   tune: cmdTune,
   sync: cmdSync,
   entry: cmdEntry,
+  retire: cmdRetire,
+  revert: cmdRevert,
+  purge: cmdPurge,
   off: () => cmdSwitch(false),
   on: () => cmdSwitch(true),
 };
 
 const fn = table[cmd];
 if (!fn) {
-  console.log("usage: dsh-exec <check|render|status|tune|sync|entry|on|off> [--preset dev] [--source DIR]");
+  console.log(
+    "usage: dsh-exec <check|render|status|tune|sync|entry|retire|revert|purge|on|off> [--preset dev] [--source DIR]",
+  );
   process.exit(1);
 }
 process.exit(fn());

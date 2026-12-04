@@ -13,7 +13,7 @@
     "eval:offline": "node eval/run.mjs --offline",
     "eval": "node eval/run.mjs",
     "probe": "node tools/purge-probe.mjs",
-    "plugin:test": "node --test plugin/test/config.test.mjs plugin/test/payload.test.mjs plugin/test/hedge.test.mjs plugin/test/tracker.test.mjs plugin/test/nudge.test.mjs plugin/test/tuning.test.mjs plugin/test/sections.test.mjs plugin/test/stream-retry.test.mjs plugin/test/entry.test.mjs plugin/test/index.test.mjs",
+    "plugin:test": "node --test plugin/test/config.test.mjs plugin/test/payload.test.mjs plugin/test/hedge.test.mjs plugin/test/tracker.test.mjs plugin/test/nudge.test.mjs plugin/test/tuning.test.mjs plugin/test/sections.test.mjs plugin/test/stream-retry.test.mjs plugin/test/entry.test.mjs plugin/test/purge-bridge.test.mjs plugin/test/retire.test.mjs plugin/test/index.test.mjs",
     "plugin:boot": "node plugin/bin/boot-sim.mjs",
     "plugin:check": "node plugin/bin/cli.mjs check",
     "plugin:sync": "node plugin/bin/cli.mjs sync"

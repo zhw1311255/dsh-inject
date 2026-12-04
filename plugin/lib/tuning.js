@@ -17,6 +17,7 @@ const TUNABLE = new Set([
   "refusalMax",
   "refusalSeed",
   "refusalDecompose",
+  "retryOwner",
   "autoRetry",
   "retryMax",
   "autoContinue",
@@ -69,6 +70,7 @@ export function applyTuning(cfg, tuning = readTuning()) {
   if (typeof tuning.preset === "string") next.preset = tuning.preset;
   if (typeof tuning.injectPosition === "string") next.injectPosition = tuning.injectPosition;
   if (typeof tuning.askPolicy === "string") next.askPolicy = tuning.askPolicy;
+  if (typeof tuning.retryOwner === "string") next.retryOwner = tuning.retryOwner;
   if (typeof tuning.continueText === "string" && tuning.continueText.trim()) {
     next.continueText = tuning.continueText.trim();
   }

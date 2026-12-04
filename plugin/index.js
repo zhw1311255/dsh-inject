@@ -23,6 +23,7 @@ import { checkScale, renderPayload } from "./lib/payload.js";
 import { applyTuning, readTuning } from "./lib/tuning.js";
 import { registerSections } from "./lib/sections.js";
 import { buildArms } from "./lib/nudge.js";
+import { readPurgeRetryState, resolveRetryOwner } from "./lib/purge-bridge.js";
 import { RETRY_MARK, markOptions, streamWithRetry, stripMark } from "./lib/stream-retry.js";
 import {
   hasFreshHumanTurn,
@@ -214,7 +215,20 @@ export function apply(ctx, rawConfig = {}) {
         const guard = (stream) => (sessionId ? requireResponseOutput(stream, options?.signal) : stream);
         const factory = (opts) => guard(next(opts));
 
-        const arms = live.refusalRetry ? buildArms(live) : [];
+        // 与 purge 协调：它开着 refusalRetry 时本插件让位，避免一次推脱触发两轮重试。
+        let arms = [];
+        try {
+          const purge = readPurgeRetryState();
+          const decision = resolveRetryOwner(live, purge);
+          if (decision.owner === "self") arms = buildArms(live);
+          else if (decision.owner === "purge" && live.refusalRetry) {
+            console.warn(`[dsh-exec] 推脱重建让位给 purge：${decision.reason}`);
+          }
+        } catch (e) {
+          // 协调失败就退回本插件自己的开关，不让它挡住重试。
+          arms = live.refusalRetry ? buildArms(live) : [];
+          console.warn("[dsh-exec] purge 协调失败:", String(e?.message || e));
+        }
         if (!arms.length) return factory(options);
 
         const retryStream = (opts) => {

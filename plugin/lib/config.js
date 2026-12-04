@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 export const PRESETS = ["dev", "write", "redteam", "full"];
 export const INJECT_POSITIONS = ["head", "tail", "both"];
 export const ASK_POLICIES = ["off", "cost-gated", "always"];
+export const RETRY_OWNERS = ["auto", "self", "purge"];
 
 /** 宿主自己的 section 区间：persona-prefix 0、工具段 1000–3000、persona-suffix 10200。 */
 export const GLOBAL_PROMPT_ORDER = -100000; // 与 purge identity.js 同值
@@ -37,6 +38,8 @@ export const DEFAULTS = Object.freeze({
   refusalMax: 1, // purge 是固定 3 臂，这里收窄，默认只重试一次
   refusalSeed: false,
   refusalDecompose: false,
+  // 谁负责重试：auto = purge 开着就让位（防双开）；self = 强制本插件；purge = 全部让给 purge
+  retryOwner: "auto",
 
   // —— 空响应 / 仅思考续跑（对齐 purge continue-retry）——
   autoRetry: false,
@@ -121,6 +124,7 @@ export function normalizeConfig(raw = {}) {
     ? src.injectPosition
     : DEFAULTS.injectPosition;
   const askPolicy = ASK_POLICIES.includes(src.askPolicy) ? src.askPolicy : DEFAULTS.askPolicy;
+  const retryOwner = RETRY_OWNERS.includes(src.retryOwner) ? src.retryOwner : DEFAULTS.retryOwner;
 
   const refusalMax = asInt(src.refusalMax, DEFAULTS.refusalMax, 0, 3);
   const retryMax = asInt(src.retryMax, DEFAULTS.retryMax, 0, 20);
@@ -154,6 +158,7 @@ export function normalizeConfig(raw = {}) {
     refusalMax,
     refusalSeed: src.refusalSeed === true,
     refusalDecompose: src.refusalDecompose === true,
+    retryOwner,
 
     autoRetry: src.autoRetry === true && retryMax > 0,
     retryMax,

@@ -25,6 +25,7 @@ export function buildEntryYaml(cfg) {
     `        refusalMax: ${cfg.refusalMax}`,
     `        refusalSeed: ${cfg.refusalSeed}`,
     `        refusalDecompose: ${cfg.refusalDecompose}`,
+    `        retryOwner: ${cfg.retryOwner}`,
     `        autoRetry: ${cfg.autoRetry}`,
     `        retryMax: ${cfg.retryMax}`,
     `        autoContinue: ${cfg.autoContinue}`,

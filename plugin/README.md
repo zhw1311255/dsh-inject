@@ -54,6 +54,7 @@ node bin/cli.mjs entry --preset dev > entry.yml
         refusalMax: 1               # 0-3，实际臂数由启用能力决定
         refusalSeed: false
         refusalDecompose: false
+        retryOwner: auto            # auto | self | purge
         autoRetry: false
         retryMax: 2
         autoContinue: false
@@ -72,6 +73,7 @@ node bin/cli.mjs entry --preset dev > entry.yml
 | `refusalSeed` / `refusalDecompose` | 默认 `true` | 默认 `false` | 收窄：默认只重试一次 |
 | `autoRetry` / `retryMax` | `true` / `3` | `false` / `2` | 收窄 |
 | `autoContinue` / `continueMax` | `false` / `3` | 同 | 都默认关（抢跑根因） |
+| `retryOwner` | 无 | `auto` | **本插件独有**：`auto` 检测到 purge 开着就自动让位，防双重重试 |
 | `permissionPatches` | 1.7.24 起失效 | 无 | 本插件不碰权限 |
 | `askPolicy` | 无 | `cost-gated` | **本插件独有** |
 | `preset` / `sourceDir` | 无 | 有 | 内容外置，改文字不用重打包 |
@@ -99,6 +101,44 @@ node bin/cli.mjs on       # 删除
 
 `dsh-exec.off` 存在即整插件不生效，不需要改 yml、不需要卸载。
 
+## 与 purge 共存
+
+两件事必须协调，插件已经把两件都做进代码，但**第一步要你手动执行一次**。
+
+### 1) 注入归属：退役 `prompt-inject.md`
+
+purge 启动时读 `~/.dsh/prompt-inject.md` 并注入；本插件用自己的 `systemPrompt` 段注入。两边都开就是两份注入——你那份现在还是 **72,914 B**，加上本插件的 6,680 B ≈ 21,200 tokens，而且旧那份含互相冲突的指令，会把新的也一起废掉。
+
+```bash
+node bin/cli.mjs purge            # 只读：先看清现状
+node bin/cli.mjs retire --dry-run # 只读：预演
+node bin/cli.mjs retire           # 执行：备份原文件 + 写一行占位
+```
+
+**不能直接删文件**：purge 的 `seedPromptInjectAtBoot` 在文件缺失或为空时会补写它内置的加密提示词，等于换了个更大的东西回来。所以留一行非空占位（`<!-- prompt content is injected by dsh-exec -->`，37 B）。
+
+还原：
+
+```bash
+node bin/cli.mjs revert --from ~/.dsh/prompt-inject.md.bak-exec-<时间戳>
+```
+
+### 2) 重试归属：`retryOwner`
+
+purge 的 `refusalRetry` 与本插件的 `refusalRetry` 同时开，一次推脱会触发两轮重试（我的 1 臂 + purge 的 3 臂）。
+
+`retryOwner` 默认 `auto`：**检测到 purge 开着，本插件自动让位并打印警告**，绝不双开。本插件没有能力关掉 purge，所以让位是唯一安全解。
+
+```bash
+node bin/cli.mjs purge    # 看 purge 是否开着、最终归属是谁
+```
+
+| `retryOwner` | 行为 |
+|---|---|
+| `auto`（默认） | purge 开着 → 让位给 purge；purge 关着 → 本插件接管 |
+| `self` | 强制本插件接管，忽略 purge（会打警告） |
+| `purge` | 无条件让位给 purge |
+
 ## 安装
 
 ```powershell
@@ -115,7 +155,10 @@ Copy-Item ".\plugin\*" $dst -Recurse -Force
 node .\plugin\bin\cli.mjs entry --preset dev | Add-Content `
   "$env:USERPROFILE\.dsh\profiles\desktop\cordis.patch.yml" -Encoding utf8
 
-# 4) 重启 DSH
+# 4) 退役旧的 prompt-inject.md（备份 + 占位），否则会双份注入
+node .\plugin\bin\cli.mjs retire
+
+# 5) 重启 DSH
 ```
 
 想让插件在 `pnpm install` 之后仍然存在，就别手工拷目录，改成和 purge 一样的装法：
