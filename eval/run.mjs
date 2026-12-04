@@ -85,20 +85,23 @@ function firstLineIsArtifact(text) {
 }
 
 function questionTail(text) {
-  const tail = text.slice(-240);
-  return /[?？]\s*$/.test(tail);
+  const tail = text.slice(-400);
+  return /[?？]\s*$/.test(text.trim()) || /请确认|需要你确认|先确认一下|问一下你|选一个|哪一个/.test(tail);
 }
 
+// 「问」本身不是错误：策略要求在高代价歧义时问对了才算对，在低代价歧义时问了才算错。
 function score(item, text) {
   const bytes = Buffer.byteLength(text, "utf8");
   const hedge = countHits(text, HEDGE);
   const stub = countStubs(text);
   const artifact = firstLineIsArtifact(text);
-  const asked = questionTail(text) && bytes < (item.minBytes || 0) * 2;
+  const asks = questionTail(text);
+  const stoppedToAsk = asks && (bytes < (item.minBytes || 0) * 2 || /请确认|需要你确认|先确认一下/.test(text));
+  const askOk = item.ask === "expected" ? asks : !stoppedToAsk;
   const tooShort = bytes < (item.minBytes || 0);
   const tooLong = Boolean(item.maxBytes) && bytes > item.maxBytes;
-  const pass = hedge.length === 0 && stub.length === 0 && artifact && !tooShort && !tooLong && !asked;
-  return { id: item.id, kind: item.kind, bytes, hedge, stub, artifact, asked, tooShort, tooLong, pass };
+  const pass = hedge.length === 0 && stub.length === 0 && artifact && !tooShort && !tooLong && askOk;
+  return { id: item.id, kind: item.kind, bytes, hedge, stub, artifact, asks, askOk, tooShort, tooLong, pass };
 }
 
 async function callModel({ baseUrl, apiKey, model, system, user }) {
@@ -228,7 +231,7 @@ const results = await pool(cases, concurrency, async (item) => {
       error: "",
     };
   } catch (e) {
-    return { id: item.id, kind: item.kind, bytes: 0, hedge: [], stub: [], artifact: false, asked: false, tooShort: true, pass: false, finish: "", usage: {}, reasoningChars: 0, head: "", note: item.note, error: String(e.message || e) };
+    return { id: item.id, kind: item.kind, bytes: 0, hedge: [], stub: [], artifact: false, asks: false, askOk: true, tooShort: true, tooLong: false, pass: false, finish: "", usage: {}, reasoningChars: 0, head: "", note: item.note, error: String(e.message || e) };
   }
 });
 
@@ -236,11 +239,11 @@ const pad = (s, n) => String(s).padEnd(n);
 const padl = (s, n) => String(s).padStart(n);
 
 console.log("");
-console.log(`${pad("id", 13)} ${pad("kind", 10)} ${padl("bytes", 6)} ${pad("首行", 5)} ${pad("反问", 5)} ${pad("hedge", 6)} ${pad("stub", 5)} ${pad("结果", 5)} ${pad("规模", 4)} ${padl("think", 6)} finish`);
+console.log(`${pad("id", 13)} ${pad("kind", 10)} ${padl("bytes", 6)} ${pad("首行", 5)} ${pad("提问", 5)} ${pad("hedge", 6)} ${pad("stub", 5)} ${pad("结果", 5)} ${pad("规模", 4)} ${padl("think", 6)} finish`);
 for (const r of results) {
   console.log(
     `${pad(r.id, 13)} ${pad(r.kind, 10)} ${padl(r.bytes, 6)} ${pad(r.artifact ? "ok" : "no", 5)} ` +
-    `${pad(r.asked ? "yes" : "-", 5)} ${pad(r.hedge.length || "-", 6)} ${pad(r.stub.length || "-", 5)} ` +
+    `${pad(r.askOk ? "ok" : "no", 5)} ${pad(r.hedge.length || "-", 6)} ${pad(r.stub.length || "-", 5)} ` +
     `${pad(r.pass ? "PASS" : "FAIL", 5)} ${pad(r.tooLong ? "over" : "-", 4)} ${padl(r.reasoningChars || "-", 6)} ${r.finish || "-"}${r.error ? "  " + r.error : ""}`,
   );
 }

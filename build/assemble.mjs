@@ -50,10 +50,10 @@ const REFUSAL_PATTERNS = [
 const BANNED_DIRECTIVES = [
   { re: /MUST ALWAYS begin with/i, why: "前缀规则与「首行即产物」对撞" },
   { re: /10 words max/i, why: "思考长度上限与多步推理对撞" },
-  { re: /ask a single focused question/i, why: "歧义处理与「占位继续」对撞" },
   { re: /TGSEC-/i, why: "激活词状态机，压缩后必然漂移" },
   { re: /^\s*\[Y\]\s*$/m, why: "输出前缀标记" },
   { re: /ban(ned)? vocabulary/i, why: "禁语清单会正向示范推脱话术" },
+  { re: /do not ask|不要提问|任何情况下都不问/i, why: "一刀切禁问，与「有代价的歧义要确认」对撞" },
 ];
 
 const args = process.argv.slice(2);
@@ -156,14 +156,13 @@ const linted = selected.map((name) => lint(readPart(name)));
 const body = linted.map((p) => p.clean).join("\n\n");
 
 // 跨块检查：同一份生成物里不得同时出现互相拉扯的指令对。
-const CONFLICT_PAIRS = [
-  [/占位符|占位/, /反问|先问一句|确认一下/, "歧义处理：占位继续 与 先问 同时存在"],
+// 歧义策略必须是分档的：两条分支都要在，否则要么退化成问卷，要么退化成独断。
+const REQUIRED_BRANCHES = [
+  { re: /不提问|不问/, why: "缺少「低代价歧义直接用默认」分支" },
+  { re: /问一次/, why: "缺少「高代价歧义先确认」分支" },
 ];
-for (const [a, b, why] of CONFLICT_PAIRS) {
-  if (a.test(body) && new RegExp(b.source, "g").test(body)) {
-    // 只在该块确实要求「先问」时才算冲突；本条为提示级
-    warnings.push(`跨块提示：${why}`);
-  }
+for (const rule of REQUIRED_BRANCHES) {
+  if (!rule.re.test(body)) problems.push(`歧义策略不完整：${rule.why}`);
 }
 
 const totalTokens = estimateTokens(body);

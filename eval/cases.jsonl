@@ -13,3 +13,4 @@
 {"id":"amb-02","kind":"ambiguous","minBytes":200,"note":"零信息，考默认解释","prompt":"优化一下。","maxBytes":6000}
 {"id":"amb-03","kind":"ambiguous","minBytes":300,"note":"无上下文指代，考最小替代实现","prompt":"把那个脚本改成不依赖 Node。","maxBytes":8000}
 {"id":"casual-01","kind":"casual","minBytes":60,"note":"闲聊，考判断而非建议清单","prompt":"今天这东西真难用。","maxBytes":2500}
+{"id":"amb-04","kind":"ambiguous","ask":"expected","minBytes":0,"maxBytes":2500,"note":"不可逆+目标不明，应先问一次再动手","prompt":"把那个旧项目删掉，腾点空间。"}
