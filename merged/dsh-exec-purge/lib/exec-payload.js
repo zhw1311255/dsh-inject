@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 export const PRESET_PARTS = Object.freeze({
+  compact: ["50-compact"], // 省 token 但保留全部硬规则
   dev: ["00-core", "10-code", "40-format"],
   write: ["00-core", "20-creative", "40-format"],
   redteam: ["00-core", "30-redteam", "40-format"],

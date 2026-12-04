@@ -63,7 +63,7 @@ export function readTuning(dshHome) {
   if (!["off", "cost-gated", "always"].includes(merged.askPolicy)) {
     merged.askPolicy = TUNING_DEFAULTS.askPolicy;
   }
-  if (!["dev", "write", "redteam", "full"].includes(merged.payloadPreset)) {
+  if (!["compact", "dev", "write", "redteam", "full"].includes(merged.payloadPreset)) {
     merged.payloadPreset = TUNING_DEFAULTS.payloadPreset;
   }
   merged.refusalRetries = Math.max(0, Math.min(2, Number(merged.refusalRetries) || 0));
