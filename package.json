@@ -5,6 +5,9 @@
   "description": "Layered, lint-checked prompt payload for DSH / dsh-purge injection: intent in, artifact out.",
   "type": "module",
   "scripts": {
+    "setup": "node install.mjs",
+    "setup:dry": "node install.mjs --dry-run",
+    "setup:undo": "node install.mjs --uninstall",
     "build": "node build/assemble.mjs",
     "build:write": "node build/assemble.mjs --preset write",
     "build:redteam": "node build/assemble.mjs --preset redteam",
