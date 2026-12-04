@@ -28,7 +28,9 @@ const TUNABLE = new Set([
   "dryRun",
 ]);
 
-let cache = { at: 0, mtime: 0, value: null };
+// 缓存键必须带路径：只按 mtime 缓存的话，两个不同 DSH_HOME 下 mtime 相同的文件
+// 会互相串味（测试里切 home、或用户切 profile 时都可能命中）。
+let cache = { at: 0, file: "", mtime: 0, value: null };
 const CACHE_MS = 200;
 
 /**
@@ -44,7 +46,9 @@ export function readTuning(now = Date.now()) {
     return {};
   }
   const mtime = stat.mtimeMs;
-  if (cache.value && cache.mtime === mtime && now - cache.at < CACHE_MS) return cache.value;
+  if (cache.value && cache.file === file && cache.mtime === mtime && now - cache.at < CACHE_MS) {
+    return cache.value;
+  }
 
   let parsed = {};
   try {
@@ -55,13 +59,13 @@ export function readTuning(now = Date.now()) {
   } catch {
     parsed = {};
   }
-  cache = { at: now, mtime, value: parsed };
+  cache = { at: now, file, mtime, value: parsed };
   return parsed;
 }
 
 /** 供测试重置缓存。 */
 export function resetTuningCache() {
-  cache = { at: 0, mtime: 0, value: null };
+  cache = { at: 0, file: "", mtime: 0, value: null };
 }
 
 /** 把 tuning 叠加到已归一化的配置上；tuning 优先，因为它是运行时开关。 */

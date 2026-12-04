@@ -41,16 +41,17 @@ export const name = "dsh-exec";
 // 一旦 pending 就是宿主退出码 1。systemPrompt / llm 全部走可选取法。
 export const inject = [];
 
-function makeLog(cfg, sink) {
+function makeLog(cfg) {
   const verbose = cfg?.verbose === true;
   return {
     info(...args) {
-      try {
-        sink?.(args.join(" "));
-      } catch {
-        /* ignore */
+      if (verbose) {
+        try {
+          console.log("[dsh-exec]", ...args);
+        } catch {
+          /* ignore */
+        }
       }
-      if (verbose) console.log("[dsh-exec]", ...args);
     },
     warn(...args) {
       try {
@@ -112,14 +113,15 @@ export function apply(ctx, rawConfig = {}) {
   let cfg;
   try {
     cfg = normalizeConfig(rawConfig);
+    // tuning 在 apply 阶段也叠一次：否则 tuning.json 里的 verbose/preset 只对流钩子生效，
+    // 挂载日志就永远出不来（entry 里没写 verbose 时表现为"插件像是没加载"）。
+    cfg = applyTuning(cfg, readTuning());
   } catch (e) {
     console.warn("[dsh-exec] bad config, plugin skipped:", String(e?.message || e));
     return;
   }
 
-  const log = makeLog(cfg, (m) => {
-    if (cfg.verbose) console.log("[dsh-exec]", m);
-  });
+  const log = makeLog(cfg);
 
   try {
     if (!cfg.enabled) {

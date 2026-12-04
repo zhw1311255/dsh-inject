@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 
 import plugin, { apply, inject, name } from "../index.js";
+import { resetTuningCache } from "../lib/tuning.js";
 
 function mockCtx({ withSystemPrompt = true, withInject = true, deferInject = false } = {}) {
   const sections = [];
@@ -260,6 +261,43 @@ test("emptyResponseGuard=false 时不改写 finish", async () => {
     const out = [];
     for await (const c of stream) out.push(c);
     assert.equal(out.find((c) => c.type === "finish").reason.kind, "stop", "关掉后必须原样放行");
+  });
+});
+
+test("tuning.json 里的 verbose 能让挂载日志出现，且只出现一次", () => {
+  withHome((dir) => {
+    fs.mkdirSync(path.join(dir, "dsh-exec"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "dsh-exec", "tuning.json"), JSON.stringify({ verbose: true }));
+    resetTuningCache();
+    const ctx = mockCtx();
+    const logs = [];
+    const orig = console.log;
+    console.log = (...a) => logs.push(a.join(" "));
+    try {
+      apply(ctx, {});
+    } finally {
+      console.log = orig;
+      resetTuningCache();
+    }
+    const mounted = logs.filter((l) => l.includes("sections mounted"));
+    assert.equal(mounted.length, 1, `挂载日志应只出现一次，实际 ${mounted.length} 次：${logs.join(" | ")}`);
+    assert.ok(logs.some((l) => l.includes("llm/stream hook mounted")));
+  });
+});
+
+test("entry 没写 verbose 且没有 tuning 时不打印任何 info", () => {
+  withHome(() => {
+    resetTuningCache();
+    const ctx = mockCtx();
+    const logs = [];
+    const orig = console.log;
+    console.log = (...a) => logs.push(a.join(" "));
+    try {
+      apply(ctx, {});
+    } finally {
+      console.log = orig;
+    }
+    assert.deepEqual(logs, [], `默认不该有输出：${logs.join(" | ")}`);
   });
 });
 
