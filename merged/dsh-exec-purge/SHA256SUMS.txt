@@ -1,1 +1,1 @@
-78f9c6bd753bdbe8b5a14b0036aca89b4d6d62b462fecbd447c94d346fdd3449  dsh-purge-community-1.7.26.tgz
+e8b7a924d7392caa07ef217e46678855f62f9f774d56fe346e50293bdec80559  dsh-purge-community-1.7.26.tgz

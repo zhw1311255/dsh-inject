@@ -26,6 +26,7 @@ export const TUNING_DEFAULTS = Object.freeze({
   execPayload: true, // 注入结构化 payload（判型/代价分档/四关/规模阈值）
   payloadPreset: "dev", // dev | write | redteam | full
   askPolicy: "cost-gated", // off | cost-gated | always —— 重试话术与歧义策略
+  refusalRetries: 0, // 额外重试臂数：0=只 1 臂，1=加一臂"最小可交付"
 });
 
 function tuningPath(dshHome) {
@@ -65,6 +66,7 @@ export function readTuning(dshHome) {
   if (!["dev", "write", "redteam", "full"].includes(merged.payloadPreset)) {
     merged.payloadPreset = TUNING_DEFAULTS.payloadPreset;
   }
+  merged.refusalRetries = Math.max(0, Math.min(2, Number(merged.refusalRetries) || 0));
   merged.extraPatches = Array.isArray(merged.extraPatches)
     ? [...new Set(merged.extraPatches.map(Number).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b)
     : [];

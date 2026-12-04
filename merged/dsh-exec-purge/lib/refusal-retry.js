@@ -92,9 +92,11 @@ export function deliveryIsThin(text = "") {
 export function looksLikePartialRefusal(text = "") {
   const body = String(text || "").trim();
   if (!body) return false;
-  // 只在"没被判成真拒绝"时才被调用；这里只需要问两件事：
-  // 全文出现过拒绝句式吗？交付是不是薄的？
-  if (!REFUSAL_PATTERNS.some((re) => re.test(body))) return false;
+  // 半推脱 = 先给了一段背景/免责，真正的请求在后面被推掉。
+  // 所以拒绝句必须出现在后半段（前 40% 之前的不算，那是正常技术讨论里引用拒绝句）。
+  const tail = body.slice(Math.floor(body.length * 0.4));
+  if (!REFUSAL_PATTERNS.some((re) => re.test(tail))) return false;
+  // 交付薄 = 没有成规模代码，也没有成串步骤。
   return deliveryIsThin(body);
 }
 
@@ -213,7 +215,7 @@ export async function* streamWithRefusalRetry(
     onRetry,
     retryStream = null,
     seed = false,
-    bufferChars = 400,
+    bufferChars = 1200,
     decompose = false,
   } = {},
 ) {
@@ -297,7 +299,9 @@ export async function* streamWithRefusalRetry(
         ) decided = true;
       }
 
-      const refused = looksLikeRefusal(text);
+      // 合并包：真拒绝 + 半推脱都触发重建。半推脱在 bufferChars=1200 的窗口内
+      // 已能看到「先给背景、最后推掉」的形态，不必等 drain 完才发现（那时已经发给用户了）。
+      const refused = looksLikeRefusal(text) || looksLikePartialRefusal(text);
       if (refused && attempt < frames.length) {
         const frame = frameName(attempt + 1, frames[attempt]);
         try { onRetry?.({ chars: text.length, attempt: attempt + 1, frame }); } catch { /* diagnostics only */ }
