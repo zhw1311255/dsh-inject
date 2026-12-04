@@ -1,18 +1,16 @@
 <div align="center">
 
-# dsh-purge Community
+# dsh-purge Community · YG 合并增强版
 
-**让 AI 更专注地辅助你的学习与动手实验。**
+**让 AI 更专注地辅助你的学习与动手实验，并且按你的规则坚决执行。**
 
-给 DeepSeek Harness 的自托管控件（俗称「破甲」插件）· 74 条宿主补丁 · 25 层状态自检 · 左侧栏整页设置
+给 DeepSeek 的自托管控件（俗称「破甲」插件）· 74 条宿主补丁 · 25 层状态自检 · 左侧栏整页设置 · **结构化执行规则注入** · **按代价分档的歧义策略**
 
-[![Release](https://img.shields.io/github/v/release/kingcharleslzy-ai/dsh-purge?label=release)](https://github.com/kingcharleslzy-ai/dsh-purge/releases)
-[![Checks](https://github.com/kingcharleslzy-ai/dsh-purge/actions/workflows/community.yml/badge.svg)](https://github.com/kingcharleslzy-ai/dsh-purge/actions/workflows/community.yml)
-[![GitHub Stars](https://img.shields.io/github/stars/kingcharleslzy-ai/dsh-purge?style=flat&logo=github&label=Stars)](https://github.com/kingcharleslzy-ai/dsh-purge/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/kingcharleslzy-ai/dsh-purge?style=flat&logo=github&label=Forks)](https://github.com/kingcharleslzy-ai/dsh-purge/forks)
-[![GitTrend 日榜第 18 名，2026 年 10 月 21 日](https://img.shields.io/static/v1?label=GitTrend%20Daily&message=%2318%20%C2%B7%202026-10-21&color=7354ad)](https://gittrend.io/repo/kingcharleslzy-ai/dsh-purge)
+[![Release](https://img.shields.io/github/v/release/zhw1311255/dsh-inject?label=release)](https://github.com/zhw1311255/dsh-inject/releases)
+[![GitHub Stars](https://img.shields.io/github/stars/zhw1311255/dsh-inject?style=flat&logo=github&label=Stars)](https://github.com/zhw1311255/dsh-inject/stargazers)
 
-当前版本 **1.7.26** · 适配 **DSH Desktop 0.2.2-rc.3**（0.2.2-rc.1 / 0.2.1-rc.1 / rc.2 / rc.3 / rc.5 同样通过） · [English](docs/README.en.md)
+当前版本 **1.7.26**（YG 合并增强版）· 基于上游 [kingcharleslzy-ai/dsh-purge](https://github.com/kingcharleslzy-ai/dsh-purge) v1.7.26 · 适配 **DSH Desktop 0.2.2-rc.3** / 0.2.1-rc.5 · [English](docs/README.en.md) · [合并说明](docs/MERGED.md)
+
 
 1.7.26 修「仅思考响应」被误判为完成（新增续跑判定），并修正 NEXT 排除项、移动端须知与旧权限迁移边界。[发行说明](https://github.com/kingcharleslzy-ai/dsh-purge/releases/tag/v1.7.26)。
 
@@ -33,6 +31,23 @@
 用 Qwen Image 2.1 为成年虚构角色制作写真和插画，用参考图、LoRA 或蒙版调整造型。选定一张图后，用 MiniMax H3 拍成有声镜头，也可以让 Agent 按角色卡做分镜、逐镜审片，再剪成完整的成人向短片。图像和视频模型可部署在本机或自己的 GPU 服务器。
 
 [打开 DSH-Spicy 的 GitHub 仓库](https://github.com/kingcharleslzy-ai/DSH-Spicy)
+
+## YG 合并增强版新增了什么
+
+基于上游 1.7.26，**额外合入**以下功能（74 补丁 / 面板 / 备份 / 自更新全部保留）：
+
+- **结构化执行规则注入**：5 块 payload（判型表、代价分档、四关 G1-G4、规模硬阈值、Voice、红队、输出契约），常开约 6,680 B / 1,781 tokens。
+- **按代价分档的歧义策略**：低成本直接做并一行标注假设；高代价（覆盖/删数据/推远端/花钱/目标不明）才停下来问一次，带 2-4 个选项、后果与推荐。
+- **三档 askPolicy**：`off` 不提问 / `cost-gated` 高代价才问 / `always` 任何歧义都问，默认 `cost-gated`。
+- **修复上游两处问题**：`withNudge` 在 system.content 是字符串时不追加重试话术；Windows 下 URL 编码路径导致找不到 parts。
+
+在 `$DSH_HOME/dsh-purge/tuning.json` 里控制：
+
+```json
+{ "execPayload": true, "payloadPreset": "dev", "askPolicy": "cost-gated" }
+```
+
+详见 [docs/MERGED.md](docs/MERGED.md)。
 
 ## 它是什么
 
@@ -74,144 +89,86 @@ dsh-purge Community 是一个跑在你自己机器上的 Harness 附加组件。
 
 ## 安装
 
+安装过程不修改全局 npm 源，沿用目标 profile 原有的 npm 配置。
+
+
+安装边界：插件加载前不会改写提示词、权限或代理设置。
+
+
+本包不自动修改全局 npm 源，也不覆盖用户的安装偏好（见 issue #7）。
+
+
 **让 AI 安装**，把下面这句话发给能操作本机的 Agent：
 
-> 帮我把 https://github.com/kingcharleslzy-ai/dsh-purge 的最新稳定版装到我正在用的 DSH。先读仓库 AGENTS.md 的安装章节，检查有没有旧版，有就保留设置原地迁移。装好告诉我实际版本和 profile，重启由我自己操作。
+> 帮我把 https://github.com/zhw1311255/dsh-inject 的 **YG 合并增强版** 最新稳定版装到我正在用的 DSH。先读仓库 AGENTS.md 的安装章节，检查有没有旧版（包括原版 dsh-purge 和独立 dsh-exec），有就保留设置原地迁移。装好告诉我实际版本和 profile，重启由我自己操作。
+
+### 安装器下载命令（可选，用于备份/迁移）
+
+```sh
+curl -fSL -o purge-install.sh https://raw.githubusercontent.com/kingcharleslzy-ai/dsh-purge/master/scripts/install.sh
+```
+
+```powershell
+Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/kingcharleslzy-ai/dsh-purge/master/scripts/install.ps1' -OutFile purge-install.ps1
+```
+
+上游脚本仍指向原仓库；合并增强版用方式二/三安装。
 
 ### 方式一：DSH 官方界面（首次安装）
 
 1. 打开 DSH 的「插件 → 发现 → 添加索引源」。如果没有「发现」，先到「插件 → 实验性插件 → 更多」启用「自定义插件市场」。
-2. 在「添加索引源」粘贴这一行，保存后找到 **dsh-purge Community**。
+2. 在「添加索引源」粘贴这一行，保存后找到 **dsh-purge Community · YG 合并增强版**。
 
    ```text
    https://kingcharleslzy-ai.github.io/dsh-purge/index.json
    ```
 
-3. 核对仓库为 `kingcharleslzy-ai/dsh-purge`，点「安装」。完成后，到已安装插件列表查看 `dsh-purge-community` 的版本。
+   市场索引仍指向上游；要用合并增强版请用下方方式二或三，装本仓库的 Release tgz。
 
-**「安装源」通常保持原值即可。** 这个字段用来下载 `yaml` 等 npm 依赖。若详情里出现 `GET https://github.com/…/yaml` 和 404，请在「插件 → 添加插件 → 安装源」选择「npm 官方源」或你平时可用的私有 npm 源，然后重试。[查看三个地址各填哪里](docs/INSTALLATION.md#install-addresses)
+3. 核对仓库为 `zhw1311255/dsh-inject`，点「安装」。完成后，到已安装插件列表查看 `dsh-purge-community` 的版本。
 
-**已经装过旧版 Purge 或独立面板？** 直接用下方方式三备份并原地迁移。手动下载了源码 ZIP 的用户请看[从源码目录安装](docs/INSTALLATION.md#手动选择插件源码目录)。
+### 方式二：DSH 官方 CLI（首次安装，固定版本的官方 CLI 安装来源）
 
-市场维护者可按[索引与安装按钮的接入说明](docs/MARKET-MIGRATION.md)同步稳定发行。
-
-### 方式二：DSH 官方 CLI（首次安装）
-
-下面命令适用于**已经安装 `dsh` 命令、且使用 `web` profile 的 CLI/Web 用户**，在 macOS/Linux 终端或 Windows PowerShell 中运行。桌面版用户优先用上面的界面；不要为了安装插件再用 `npx` 下载另一套宿主。
+适用于**已经安装 `dsh` 命令、且使用 `web` profile 的 CLI/Web 用户**，macOS/Linux 终端或 Windows PowerShell 均可。桌面版用户优先用界面；不要为了安装插件再用 `npx` 下载另一套宿主。
 
 ```sh
-dsh plugin --profile web add "https://github.com/kingcharleslzy-ai/dsh-purge/releases/download/v1.7.26/dsh-purge-community-1.7.26.tgz"
+dsh plugin --profile web add "https://github.com/zhw1311255/dsh-inject/releases/download/v1.7.26/dsh-purge-community-1.7.26.tgz"
 ```
 
-`web` 必须与实际启动的 profile 一致；自定义数据目录需要沿用该实例的 `DSH_HOME`。命令使用本次发行的固定版本 URL；不是 `npm install -g`，也不是安装裸 npm 包名。本项目通过 GitHub 发行，**不要替换成 `add dsh-purge` 或 `add dsh-purge-community`**。官方 CLI 的安装不会额外运行我们安装器的 Release SHA256 比对及迁移快照；需要这些功能时选方式三。[官方 CLI 安装说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.zh.md)
+`web` 必须与实际启动的 profile 一致；自定义数据目录需要沿用该实例的 `DSH_HOME`。命令使用本仓库固定版本的 Release URL；不是 `npm install -g`，也不是安装裸 npm 包名。官方 CLI 的安装不会额外运行 SHA256 比对和迁移快照；需要这些功能时选方式三。
 
-### 方式三：社区安装器（备份、旧版迁移、恢复）
+### 方式三：直接安装合并包（备份、旧版迁移、恢复）
 
-先安装并打开一次 DSH，让实际 profile 初始化。以下命令下载**本仓库的脚本**，先校验，再安装；`dry-run` 通过仅代表前置检查、下载和 SHA256 通过，不代表依赖安装、迁移或启动已通过。请先阅读下载的脚本。
-
-#### macOS Desktop
-
-默认应用位置 `/Applications/DeepSeek Harness.app`、数据目录 `~/.dsh`、profile `desktop`。将下面两段放在同一个终端会话中执行：
+先安装并打开一次 DSH，让实际 profile 初始化。下载本仓库 Release 的 tgz，校验 SHA256，再用官方 CLI 安装：
 
 ```sh
-PURGE_INSTALL_DIR="$(mktemp -d)"
-curl -fSL --connect-timeout 20 --max-time 90 "https://raw.githubusercontent.com/kingcharleslzy-ai/dsh-purge/master/scripts/install.sh" -o "$PURGE_INSTALL_DIR/install.sh"
-sh "$PURGE_INSTALL_DIR/install.sh" --dry-run
+# 1) 下载并校验（SHA256 见 Release 页面 SHA256SUMS.txt）
+curl -fSL -o dsh-purge-community-1.7.26.tgz "https://github.com/zhw1311255/dsh-inject/releases/download/v1.7.26/dsh-purge-community-1.7.26.tgz"
+
+# 2) 校验通过后安装
+dsh plugin --profile web add ./dsh-purge-community-1.7.26.tgz
 ```
 
-校验成功、核对目标实例后执行：
-
-```sh
-sh "$PURGE_INSTALL_DIR/install.sh"
-```
-
-自定义应用或 home 时，先设置 `DSH_APP` / `DSH_HOME`；自定义 profile 对两次命令都加 `--profile=实际名称`。不要照抄别人的路径。 macOS 支持从 XML/二进制 plist 读取真实可执行文件名；元数据无效会停止，不会换用其他应用。详见[定位边界](docs/INSTALLATION.md#应用定位边界pr-78)。
-
-#### Windows Desktop · PowerShell 5.1 / 7
-
-脚本会尝试定位唯一的 DSH Desktop，默认 home 为用户的 `.dsh`。旧 Desktop CLI 默认 profile 为 `desktop`，带独立 dsh CLI 的新壳默认为 `web`；自定义 profile 用 `-Profile` 指定。不要求管理员权限；路径含空格也支持。
-
-```powershell
-$PurgeInstaller = Join-Path $env:TEMP ('purge-install-' + [guid]::NewGuid().ToString('N') + '.ps1')
-Invoke-WebRequest -UseBasicParsing -TimeoutSec 90 -Uri 'https://raw.githubusercontent.com/kingcharleslzy-ai/dsh-purge/master/scripts/install.ps1' -OutFile $PurgeInstaller
-powershell -NoProfile -ExecutionPolicy Bypass -File "$PurgeInstaller" -DryRun
-```
-
-上一条退出码为 0、核对目标实例后，在同一个 PowerShell 会话中执行：
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "$PurgeInstaller"
-```
-
-找不到应用或有多个副本时，对两次命令都增加 `-DshExe '实际的 DeepSeek Harness.exe 完整路径'`；自定义目录用 `-DshHome`、profile 用 `-Profile`。`ExecutionPolicy Bypass` 只作用于这次子进程，不修改持久执行策略；组织策略仍可能禁止执行，遇到时报告错误，不修改系统策略。
-
-#### Linux · CLI / Web
-
-先安装 Node ≥18 和 DSH CLI，并初始化实际使用的 profile。以下从下载开始，不要求已 clone 本仓库：
-
-```sh
-PURGE_INSTALL_DIR="$(mktemp -d)"
-curl -fSL --connect-timeout 20 --max-time 90 "https://raw.githubusercontent.com/kingcharleslzy-ai/dsh-purge/master/scripts/install.sh" -o "$PURGE_INSTALL_DIR/install.sh"
-sh "$PURGE_INSTALL_DIR/install.sh" --dry-run
-```
-
-校验成功后，在同一终端执行 `sh "$PURGE_INSTALL_DIR/install.sh"`。默认使用 PATH 中的 `node` / `dsh` 与 `web` profile。自定义实例在两次调用中保持 `DSH_NODE`、`PURGE_DSH_CLI`、`DSH_HOME`、`--profile=名称` 一致。
+**已经装过原版 purge 或独立 dsh-exec？** 先备份 profile，再用上面的命令覆盖安装，然后重启 DSH。合并包对外仍是 `dsh-purge-community`，`tuning.json` 沿用同一个文件，新增字段会自动用默认值。
 
 ### 安装会改什么，以及怎么确认
 
-- 社区安装器在迁移前备份，调用当前实例的官方 `dsh plugin --profile … add …`，再核对安装版本和入口；保留提示词、规则、更新偏好及其他插件设置。
-- **不是“完全不碰宿主目录”**：解包桌面布局缺失/损坏 `app/runtime` 链接时，会保留旧链接并修复到该安装的 runtime；冲突则停止。Linux 系统宿主只读时可能创建用户副本，并在成功后切换用户启动器。详见[安装指南](docs/INSTALLATION.md)。
-- 插件加载前若市场安装失败（issue #7），插件本身尚未运行；先读脱敏错误、核对依赖来源，不能承诺安装器能修复所有市场或网络错误。
-- 不自动应用宿主补丁、不自动重启、不改代理、不修改全局 npm 源或清空缓存。脚本和 bootstrap 从本仓库 `master` 下载；Release 包另做 SHA256 校验，这不是对下载脚本的独立签名验证。
-- 命令退出码非零就视为失败。安装成功后记录 `backup_id`，核对磁盘版本；运行中的 DSH 仍可能显示旧版，待用户方便时手动退出重开。`dry-run` 成功、备份存在或市场卡片出现都不能替代安装成功证据。
-- 回滚优先用「Purge → 状态 → 本机备份」，选择本次安装前的备份；无界面时按[安装指南中的 CLI 回滚](docs/INSTALLATION.md#cli-rollback)执行。不要假设 `purge-community` 已加入系统 PATH。
+这个包与上游 purge 的安装边界一致：宿主补丁需要你在面板/CLI 点「应用」才会写入，且重启后才加载。它不会自动重启、不会自动点应用、不会替你改 `prompt-inject.md`。
 
-完整的实例选择、回滚与失败恢复步骤见 [安装指南](docs/INSTALLATION.md)，Agent 必须先读 [AGENTS.md §12](AGENTS.md#installation)。
+确认方式：
 
-## 面板
+```sh
+# 版本
+dsh --profile web --dump-config | grep -A2 "id: dsh-purge"
 
-左侧栏一整页，不做悬浮按钮：
+# 运行时自检
+purge-community selfcheck
 
-- 顶部一句话说明当前状态，主操作是「应用」；
-- 其余分区折叠，说明收进 `?`，需要时再展开；
-- 维护页可看最近动作、备份占用、更新偏好；
-- 开发版已移除 Purge 自带的会话回退按钮、设置和命令。旧 HTTP 接口和草稿恢复仍可用。会话撤回请使用当前宿主提供的入口。
+# 合并层是否加载（tuning 打开后）
+cat $DSH_HOME/dsh-purge/tuning.json
+```
 
-Web 面板默认接受回环地址和宿主配置的监听地址。通过自有反向代理访问时，可以在启动 Web 服务的环境中用 `PURGE_TRUSTED_HOSTS` 列出需要接受的主机名，以逗号分隔。已有的 Origin 和跨站检查仍然生效。
-
-技能压缩包支持 ZIP（存储或 Deflate）、TAR 和 TGZ。导入只接受普通文件和目录，检查路径、条目数和解压大小，校验通过后才安装技能。
-
-### 在 dsh-go 中查看面板
-
-手机显示的是当前所选 DSH 宿主的状态和记录。先确认该宿主的 Web 配置已加载 Purge，再按连接方式打开面板。
-
-| 当前宿主 | 在 dsh-go 中打开 Purge |
-| --- | --- |
-| 通过 SSH 连接电脑 | 连接电脑后打开「Chats → Switch to Web」。在 Web 视图点左上角「Chats and workspaces」，在「Global panels」中点「Purge」。 |
-| 手机本机引擎 | 选择「This phone」，等引擎显示「Running」。打开「Chats → All features（全部功能）」，点「Purge」面板。 |
-
-手机本机引擎请使用 App 自己的插件管理或终端；若启动时读 profile 报 `EACCES`，见[手机文件权限排查](docs/INSTALLATION.md#android-profile-access)。
-
-面板顶部显示宿主和插件版本。在「状态」页的维护区点「最近动作」，可查看当前宿主的操作记录。
-
-**验收范围**仅限 Android 15 ARM64 模拟器上的只读功能。测试使用 dsh-go 1.0.15 和 DSH 0.2.2-rc.1，通过只读测试后端核对了版本、状态、诊断和最近动作。SSH 测试使用 Purge 1.6.92，手机本机引擎还复测了 1.7.17。真机和写入操作（应用补丁、升级、回滚）尚未验收。
-
-## 常用命令
-
-| 命令 | 作用 |
-| --- | --- |
-| `purge-community selfcheck [--json]` | 逐层状态与证据；不适用项单独标注 |
-| `purge-community status` | 宿主路径与计数 |
-| `purge-community host-status` | 只读查看安装布局与当前入口（不换包、不重启） |
-| `purge-community diagnose` | 锚点漂移诊断，给出文件、行号与候选落点 |
-| `purge-community reanchor …` | 把确认过的新锚点钉成本地覆盖，可撤销 |
-| `purge-community probe [new]` | 生成运行时探针，验证注入确实送达模型 |
-| `purge-community audit [--limit n]` | 最近动作记录 |
-| `purge-community boost [on\|off]` | 尾部强化段开关 |
-| `purge-community preset [status\|install]` | 「无限制模式」预设落盘 |
-| `purge-community retry [on\|off]` | 回答被中断时的单次重试开关 |
-| `purge-community usage` / `prune` | 备份占用与清理 |
-| `purge-community backup` / `rollback <id>` | 快照 / 回滚插件 |
+`docs/MERGED.md` 有合并层的完整说明。
 
 ## 更新
 
