@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import plugin, { apply, inject, name } from "../index.js";
+import plugin, { apply, inject, name, version } from "../index.js";
 import { resetTuningCache } from "../lib/tuning.js";
 
 function mockCtx({ withSystemPrompt = true, withInject = true, deferInject = false } = {}) {
@@ -261,6 +261,33 @@ test("emptyResponseGuard=false 时不改写 finish", async () => {
     const out = [];
     for await (const c of stream) out.push(c);
     assert.equal(out.find((c) => c.type === "finish").reason.kind, "stop", "关掉后必须原样放行");
+  });
+});
+
+test("导出的 version 与 package.json 一致，且挂载日志带 ver=", () => {
+  const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(version, pkg.version, "version 必须从 package.json 读，不能硬编码漂移");
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  assert.equal(plugin.version, version);
+
+  withHome((dir) => {
+    fs.mkdirSync(path.join(dir, "dsh-exec"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "dsh-exec", "tuning.json"), JSON.stringify({ verbose: true }));
+    resetTuningCache();
+    const ctx = mockCtx();
+    const logs = [];
+    const orig = console.log;
+    console.log = (...a) => logs.push(a.join(" "));
+    try {
+      apply(ctx, {});
+    } finally {
+      console.log = orig;
+      resetTuningCache();
+    }
+    assert.ok(
+      logs.some((l) => l.includes(`sections mounted ver=${version}`)),
+      `挂载日志必须带 ver=，实际：${logs.join(" | ")}`,
+    );
   });
 });
 

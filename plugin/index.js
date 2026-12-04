@@ -37,6 +37,19 @@ import { createTracker } from "./lib/tracker.js";
 
 export const name = "dsh-exec";
 
+/** 插件自身版本。从 package.json 读，避免和 package.json 漂移。 */
+function readVersion() {
+  try {
+    // index.js 就在 plugin 根下，所以是同级 package.json（不是仓库根那个）
+    const url = new URL("./package.json", import.meta.url);
+    return String(JSON.parse(fs.readFileSync(url, "utf8")).version || "0.0.0");
+  } catch {
+    return "0.0.0";
+  }
+}
+
+export const version = readVersion();
+
 // 不声明任何服务：cordis 会对 inject 里缺失的每个 key 空等，
 // 一旦 pending 就是宿主退出码 1。systemPrompt / llm 全部走可选取法。
 export const inject = [];
@@ -171,7 +184,7 @@ export function apply(ctx, rawConfig = {}) {
           });
         }
         log.info(
-          `sections mounted preset=${effective.preset} pos=${effective.injectPosition} boost=${effective.boost} bytes=${rendered.bytes} sha=${rendered.sha} parts=${rendered.parts.join("+")}`,
+          `sections mounted ver=${version} preset=${effective.preset} pos=${effective.injectPosition} boost=${effective.boost} bytes=${rendered.bytes} sha=${rendered.sha} parts=${rendered.parts.join("+")}`,
         );
       } catch (e) {
         console.warn("[dsh-exec] section mount failed:", String(e?.message || e));
@@ -255,7 +268,7 @@ export function apply(ctx, rawConfig = {}) {
         });
       });
       log.info(
-        `llm/stream hook mounted (empty-response=on, refusal=${cfg.refusalRetry ? `on/${cfg.refusalMax}arm` : "off"}, ask=${cfg.askPolicy})`,
+        `llm/stream hook mounted ver=${version} (empty-response=${cfg.emptyResponseGuard !== false ? "on" : "off"}, refusal=${cfg.refusalRetry ? `on/${cfg.refusalMax}arm` : "off"}, ask=${cfg.askPolicy})`,
       );
     }
   } catch (e) {
@@ -338,6 +351,6 @@ export function apply(ctx, rawConfig = {}) {
   }
 }
 
-export default { name, inject, apply };
+export default { name, inject, apply, version };
 
 export { normalizeConfig, dshHome, tuningPath, RETRY_MARK };

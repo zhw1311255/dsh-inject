@@ -1,4 +1,4 @@
-# 安装教程
+﻿# 安装教程
 
 dsh-exec 是 DSH（DeepSeek Harness）的执行层插件。装它只改三个地方，全部可逆：
 
@@ -154,7 +154,7 @@ npm pack                        # 产出 dsh-exec-0.1.0.tgz
 重启后看 DSH 启动日志，出现这一行且 DSH 正常打开，就算装好：
 
 ```
-[dsh-exec] sections mounted preset=dev pos=head boost=true bytes=6680 sha=ac345d294da1 parts=00-core+10-code+40-format
+[dsh-exec] sections mounted ver=0.1.1 preset=dev pos=head boost=true bytes=6680 sha=ac345d294da1 parts=00-core+10-code+40-format
 ```
 
 没有日志也能自证：

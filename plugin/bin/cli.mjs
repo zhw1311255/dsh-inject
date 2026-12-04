@@ -61,7 +61,14 @@ function cmdRender() {
 function cmdStatus() {
   const cfg = buildConfig();
   const r = renderPayload(cfg);
+  let version = "0.0.0";
+  try {
+    version = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+  } catch {
+    /* ignore */
+  }
   const out = {
+    plugin: { name: "dsh-exec", version },
     config: describeConfig(cfg),
     payload: { bytes: r.bytes, lines: r.lines, sha: r.sha, parts: r.parts },
     dshHome: dshHome(),

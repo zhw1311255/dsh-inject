@@ -68,12 +68,22 @@ node install.mjs               # 安装
 装完看启动日志：
 
 ```
-[dsh-exec] sections mounted preset=dev pos=head boost=true bytes=6680 sha=... parts=00-core+10-code+40-format
+[dsh-exec] sections mounted ver=0.1.1 preset=dev pos=head boost=true bytes=6680 sha=... parts=00-core+10-code+40-format
 ```
 
 没有这一行也能用（注入不生效，DSH 照常起）。回滚：`node install.mjs --uninstall`。
 
 完整步骤、排错表、四种安装方式见 [`docs/INSTALL.md`](docs/INSTALL.md)。
+
+### 怎么确认装的是哪个版本
+
+日志里的 `ver=` 就是插件版本，`sha=` 是注入正文的哈希：
+
+```powershell
+node plugin\bin\cli.mjs status    # 输出 plugin.version + 当前生效配置
+```
+
+`ver` 来自 `plugin/package.json`，`sha` 来自 `parts/*.md` 的拼装结果。两者都固定时，说明代码和内容都没变——不需要逐文件比哈希。
 
 ---
 
