@@ -1,0 +1,21 @@
+{
+  "name": "dsh-inject",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Layered, lint-checked prompt payload for DSH / dsh-purge injection: intent in, artifact out.",
+  "type": "module",
+  "scripts": {
+    "build": "node build/assemble.mjs",
+    "build:write": "node build/assemble.mjs --preset write",
+    "build:redteam": "node build/assemble.mjs --preset redteam",
+    "build:full": "node build/assemble.mjs --preset full",
+    "lint": "node build/assemble.mjs --check",
+    "eval:offline": "node eval/run.mjs --offline",
+    "eval": "node eval/run.mjs",
+    "probe": "node tools/purge-probe.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}

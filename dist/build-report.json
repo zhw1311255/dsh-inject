@@ -1,0 +1,46 @@
+{
+  "builtAt": "2026-12-04T14:51:30.318Z",
+  "blocks": [
+    {
+      "name": "core",
+      "file": "00-core.md",
+      "bytes": 3641,
+      "tokens": 964,
+      "budget": 1200
+    },
+    {
+      "name": "format",
+      "file": "40-format.md",
+      "bytes": 803,
+      "tokens": 217,
+      "budget": 400
+    },
+    {
+      "name": "code",
+      "file": "10-code.md",
+      "bytes": 1493,
+      "tokens": 409,
+      "budget": 900
+    },
+    {
+      "name": "creative",
+      "file": "20-creative.md",
+      "bytes": 1846,
+      "tokens": 503,
+      "budget": 1100
+    },
+    {
+      "name": "redteam",
+      "file": "30-redteam.md",
+      "bytes": 1421,
+      "tokens": 382,
+      "budget": 700
+    }
+  ],
+  "totalBytes": 9212,
+  "totalTokens": 2476,
+  "budgetLimit": 6000,
+  "problems": [],
+  "warnings": [],
+  "output": "dist/prompt-inject.full.md"
+}

@@ -1,0 +1,22 @@
+# secrets / local state — never commit
+.env
+.env.*
+*.env
+secrets.json
+config.json
+*.log
+.envrc
+
+# node
+node_modules/
+pnpm-lock.yaml.bak
+
+# build + eval artifacts
+dist/*.local.md
+eval/report-*.json
+*.tgz
+
+# os
+Thumbs.db
+desktop.ini
+.DS_Store
