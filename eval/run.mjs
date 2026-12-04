@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+﻿#!/usr/bin/env node
 // 验收：拿一份 payload 跑 15 条用例，按四个客观指标打分。
 // 指标不看「写得像不像」，只看「有没有交付」。
 //
@@ -205,7 +205,7 @@ if (has("--offline")) {
     console.error(`[eval] 用例缺字段：${bad.map((c) => c.id || "?").join(", ")}`);
     process.exit(1);
   }
-  console.log(`指标   hedge / stub / 首行即产物 / 是否反问 / 最小字节数`);
+  console.log(`指标   hedge / stub / 首行即产物 / 提问策略 / 规模上下限`);
   console.log(`[eval] 离线校验通过（未调用模型）`);
   process.exit(0);
 }
