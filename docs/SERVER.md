@@ -109,7 +109,7 @@ dsh web: listening on 0.0.0.0 over plain HTTP; restrict this port to a trusted p
 启动日志里找这一行：
 
 ```
-[dsh-exec] sections mounted ver=0.1.1 preset=dev pos=head boost=true bytes=6680 sha=... parts=00-core+10-code+40-format
+[dsh-exec] sections mounted ver=0.1.2 preset=dev pos=head boost=true bytes=6680 sha=... parts=00-core+10-code+40-format
 ```
 
 找不到也能用，插件自证：

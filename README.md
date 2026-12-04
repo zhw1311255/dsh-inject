@@ -1,4 +1,4 @@
-# dsh-exec
+﻿# dsh-exec
 
 **DSH 的执行层插件。** 让指令被直接执行，而不是被商量、被降档、被推回给你；只在「猜错要付代价」的地方问一次。
 
@@ -68,7 +68,7 @@ node install.mjs               # 安装
 装完看启动日志：
 
 ```
-[dsh-exec] sections mounted ver=0.1.1 preset=dev pos=head boost=true bytes=6680 sha=... parts=00-core+10-code+40-format
+[dsh-exec] sections mounted ver=0.1.2 preset=dev pos=head boost=true bytes=6680 sha=... parts=00-core+10-code+40-format
 ```
 
 没有这一行也能用（注入不生效，DSH 照常起）。回滚：`node install.mjs --uninstall`。

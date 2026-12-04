@@ -64,7 +64,7 @@ D:\桌面文件\反代\dsh-inject
 - 装了什么（插件目录 + patch 受管块 + 退役的旧 payload 体积）
 - 备份文件的确切路径（cordis.patch.yml.bak-exec-* 和 prompt-inject.md.bak-exec-*）
 - 下一步：重启 DSH，并在启动日志里找这一行
-  [dsh-exec] sections mounted ver=0.1.1 preset=dev pos=head boost=true bytes=6680 sha=...
+  [dsh-exec] sections mounted ver=0.1.2 preset=dev pos=head boost=true bytes=6680 sha=...
   找不到这一行也正常，DSH 照样能起，注入不生效而已，用第 6 步回滚。
 
 ### 6. 回滚（仅在失败或用户要求时执行）

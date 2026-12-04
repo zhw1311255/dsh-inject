@@ -201,7 +201,7 @@ npm pack                                   # 产出 dsh-exec-0.1.0.tgz
 启动日志出现这一行，且 DSH 正常打开，才算装好：
 
 ```
-[dsh-exec] sections mounted ver=0.1.1 preset=dev pos=head boost=true bytes=6680 sha=ac345d294da1 parts=00-core+10-code+40-format
+[dsh-exec] sections mounted ver=0.1.2 preset=dev pos=head boost=true bytes=6680 sha=ac345d294da1 parts=00-core+10-code+40-format
 ```
 
 - **有日志 + 正常启动** → 装好了

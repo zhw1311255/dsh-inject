@@ -342,7 +342,7 @@ async function install() {
   console.log("\n下一步：");
   console.log("  1. 重启 DSH");
   console.log("  2. 启动日志里应出现：");
-  console.log(C.dim("     [dsh-exec] sections mounted ver=0.1.1 preset=dev pos=head boost=true bytes=6680 sha=..."));
+  console.log(C.dim("     [dsh-exec] sections mounted ver=0.1.2 preset=dev pos=head boost=true bytes=6680 sha=..."));
   console.log("  3. 没出现也不要紧：注入不生效，DSH 照常起，用下面的命令回滚");
   console.log("\n回滚：");
   console.log(`  node install.mjs --uninstall`);

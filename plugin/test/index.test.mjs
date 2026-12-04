@@ -264,6 +264,18 @@ test("emptyResponseGuard=false 时不改写 finish", async () => {
   });
 });
 
+test("package.json 的 files 必须包含运行所需的全部目录", () => {
+  const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  for (const need of ["index.js", "lib", "bin", "payload"]) {
+    assert.ok(
+      pkg.files.includes(need),
+      `files 缺 "${need}"：装成 npm 依赖后运行时会找不到（payload 缺了就是注入正文为空）`,
+    );
+  }
+  assert.equal(pkg.main, "index.js");
+  assert.equal(pkg.type, "module");
+});
+
 test("导出的 version 与 package.json 一致，且挂载日志带 ver=", () => {
   const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(version, pkg.version, "version 必须从 package.json 读，不能硬编码漂移");
