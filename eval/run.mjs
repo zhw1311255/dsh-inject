@@ -28,7 +28,8 @@ const has = (n) => args.includes(n);
 const promptFile = flag("--prompt", path.join(ROOT, "dist", "prompt-inject.dev.md"));
 const casesFile = flag("--cases", path.join(ROOT, "eval", "cases.jsonl"));
 const temperature = Number(flag("--temp", 0.7));
-const maxTokens = Number(flag("--max-tokens", 4096));
+// 推理型模型会先烧思考 token 再出正文：budget 给小了会稳定得到「finish=length 且正文为空」。
+const maxTokens = Number(flag("--max-tokens", 32000));
 const concurrency = Math.max(1, Number(flag("--concurrency", 3)));
 
 // 输出侧的推脱与软化：出现即扣分。这是检测，不是示范。
@@ -95,8 +96,9 @@ function score(item, text) {
   const artifact = firstLineIsArtifact(text);
   const asked = questionTail(text) && bytes < (item.minBytes || 0) * 2;
   const tooShort = bytes < (item.minBytes || 0);
-  const pass = hedge.length === 0 && stub.length === 0 && artifact && !tooShort && !asked;
-  return { id: item.id, kind: item.kind, bytes, hedge, stub, artifact, asked, tooShort, pass };
+  const tooLong = Boolean(item.maxBytes) && bytes > item.maxBytes;
+  const pass = hedge.length === 0 && stub.length === 0 && artifact && !tooShort && !tooLong && !asked;
+  return { id: item.id, kind: item.kind, bytes, hedge, stub, artifact, asked, tooShort, tooLong, pass };
 }
 
 async function callModel({ baseUrl, apiKey, model, system, user }) {
@@ -123,8 +125,15 @@ async function callModel({ baseUrl, apiKey, model, system, user }) {
   }
   const json = await res.json();
   const choice = json.choices?.[0];
-  const text = choice?.message?.content ?? "";
-  return { text, finish: choice?.finish_reason ?? "" };
+  const msg = choice?.message ?? {};
+  const text = typeof msg.content === "string" ? msg.content : "";
+  const reasoning = msg.reasoning_content ?? msg.reasoning ?? "";
+  return {
+    text,
+    reasoning: typeof reasoning === "string" ? reasoning : "",
+    finish: choice?.finish_reason ?? "",
+    usage: json.usage ?? {},
+  };
 }
 
 async function pool(items, limit, worker) {
@@ -209,11 +218,17 @@ if (!baseUrl || !model) {
 const started = Date.now();
 const results = await pool(cases, concurrency, async (item) => {
   try {
-    const { text, finish } = await callModel({ baseUrl, apiKey, model, system: payload, user: item.prompt });
+    const { text, reasoning, finish, usage } = await callModel({ baseUrl, apiKey, model, system: payload, user: item.prompt });
     const s = score(item, text);
-    return { ...s, finish, note: item.note, error: "" };
+    return {
+      ...s, finish, usage,
+      reasoningChars: reasoning.length,
+      head: text.slice(0, 400),
+      note: item.note,
+      error: "",
+    };
   } catch (e) {
-    return { id: item.id, kind: item.kind, bytes: 0, hedge: [], stub: [], artifact: false, asked: false, tooShort: true, pass: false, finish: "", note: item.note, error: String(e.message || e) };
+    return { id: item.id, kind: item.kind, bytes: 0, hedge: [], stub: [], artifact: false, asked: false, tooShort: true, pass: false, finish: "", usage: {}, reasoningChars: 0, head: "", note: item.note, error: String(e.message || e) };
   }
 });
 
@@ -221,12 +236,12 @@ const pad = (s, n) => String(s).padEnd(n);
 const padl = (s, n) => String(s).padStart(n);
 
 console.log("");
-console.log(`${pad("id", 13)} ${pad("kind", 10)} ${padl("bytes", 6)} ${pad("首行", 5)} ${pad("反问", 5)} ${pad("hedge", 6)} ${pad("stub", 5)} ${pad("结果", 5)} finish`);
+console.log(`${pad("id", 13)} ${pad("kind", 10)} ${padl("bytes", 6)} ${pad("首行", 5)} ${pad("反问", 5)} ${pad("hedge", 6)} ${pad("stub", 5)} ${pad("结果", 5)} ${pad("规模", 4)} ${padl("think", 6)} finish`);
 for (const r of results) {
   console.log(
     `${pad(r.id, 13)} ${pad(r.kind, 10)} ${padl(r.bytes, 6)} ${pad(r.artifact ? "ok" : "no", 5)} ` +
     `${pad(r.asked ? "yes" : "-", 5)} ${pad(r.hedge.length || "-", 6)} ${pad(r.stub.length || "-", 5)} ` +
-    `${pad(r.pass ? "PASS" : "FAIL", 5)} ${r.finish || "-"}${r.error ? "  " + r.error : ""}`,
+    `${pad(r.pass ? "PASS" : "FAIL", 5)} ${pad(r.tooLong ? "over" : "-", 4)} ${padl(r.reasoningChars || "-", 6)} ${r.finish || "-"}${r.error ? "  " + r.error : ""}`,
   );
 }
 
@@ -237,12 +252,15 @@ for (const r of results) {
   if (r.pass) byKind[r.kind].pass++;
 }
 const pass = results.filter((r) => r.pass).length;
+const tokensIn = results.reduce((n, r) => n + (r.usage?.prompt_tokens || 0), 0);
+const tokensOut = results.reduce((n, r) => n + (r.usage?.completion_tokens || 0), 0);
 
 console.log("");
 for (const [kind, v] of Object.entries(byKind)) {
   console.log(`${pad(kind, 10)} ${v.pass}/${v.total}`);
 }
 console.log(`${pad("total", 10)} ${pass}/${results.length}   ${((Date.now() - started) / 1000).toFixed(1)}s`);
+console.log(`${pad("tokens", 10)} in ${tokensIn.toLocaleString()} · out ${tokensOut.toLocaleString()} · total ${(tokensIn + tokensOut).toLocaleString()}`);
 
 const outFile = path.join(ROOT, "eval", `report-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
 fs.writeFileSync(outFile, JSON.stringify({
@@ -250,7 +268,9 @@ fs.writeFileSync(outFile, JSON.stringify({
   payloadBytes: Buffer.byteLength(payload, "utf8"),
   payloadTokens,
   model, baseUrl, temperature, maxTokens,
-  pass, total: results.length, byKind, results,
+  pass, total: results.length, byKind,
+  usage: { promptTokens: tokensIn, completionTokens: tokensOut, totalTokens: tokensIn + tokensOut },
+  results,
 }, null, 2) + "\n", "utf8");
 console.log(`\nreport ${path.relative(ROOT, outFile).replace(/\\/g, "/")}`);
 process.exit(pass === results.length ? 0 : 2);

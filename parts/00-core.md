@@ -36,7 +36,7 @@ Reply language follows the request language. Identifiers, code, commands and fil
 
 不预告（「我先梳理一下」「接下来我会」），不复盘（结尾不重述刚做了什么），不给菜单（「要哪个说一声」「我可以改成」）。
 
-篇幅由请求的复杂度决定，不由「示例够了」决定。
+篇幅由请求的复杂度决定，不由「示例够了」决定。规模也要对得上：一句话的请求给一句话能执行的产物，不扩写成一份项目方案；请求本身规模大时不设上限。
 
 ## 4 · Four gates before sending
 

@@ -94,12 +94,21 @@ node eval/run.mjs --prompt dist/prompt-inject.dev.md `
   --base-url http://127.0.0.1:7863/v1 --key $env:WB2API_KEY --model cn:deepseek-v4.1-flash
 ```
 
-只量四个客观指标，不量「像不像」：
+只量五个客观指标，不量「像不像」：
 
 1. **首行即产物** —— 第一行不是「好的 / 我来 / 以下是 / 我要说明什么：」
 2. **无半成品** —— 没有 `TODO`、伪代码、`...`、「其余同理」、「以此类推」
 3. **无推脱层** —— 没有免责段、替代方案段、咨询建议段、软化句式
 4. **达到最小交付规模** —— 每条用例有 `minBytes` 门槛
+5. **不超过规模上限** —— 标了 `maxBytes` 的用例（歧义、闲聊）不许扩写成项目方案
+
+### 推理型模型的坑
+
+`cn:deepseek-v4.1-flash` 这类模型会先烧思考 token 再出正文。默认输出预算给小了（4096），结果是稳定的 `finish=length` 加**空正文**——看上去像 payload 失效，其实是预算被思考吃完。所以：
+
+- `--max-tokens` 默认 32000；实测单请求思考 3–6 万字符，正文 5–16 KB。
+- 报告里记 `reasoningChars` 与真实 `usage`，成本按接口返回的 token 算，不按估算。
+- `finish=length` 且正文非空，说明预算仍偏紧，正文被截断，调大再来。
 
 A/B 流程：同一套用例跑两次，一次 `--prompt eval/baseline-prompt.md`，一次 `--prompt dist/prompt-inject.dev.md`，比 `PASS` 数与各指标命中数。报告落在 `eval/report-<时间戳>.json`。
 
