@@ -267,8 +267,9 @@ export function apply(ctx, rawConfig = {}) {
           onEvent: (ev) => audit({ layer: "refusal", sessionId, ...ev }),
         });
       });
+      const logLive = applyTuning(cfg, readTuning());
       log.info(
-        `llm/stream hook mounted ver=${version} (empty-response=${cfg.emptyResponseGuard !== false ? "on" : "off"}, refusal=${cfg.refusalRetry ? `on/${cfg.refusalMax}arm` : "off"}, ask=${cfg.askPolicy})`,
+        `llm/stream hook mounted ver=${version} (empty-response=${logLive.emptyResponseGuard !== false ? "on" : "off"}, refusal=${logLive.refusalRetry ? `on/${logLive.refusalMax}arm` : "off"}, ask=${logLive.askPolicy})`,
       );
     }
   } catch (e) {
