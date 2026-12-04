@@ -25,6 +25,10 @@ node -v
 Test-Path "$env:USERPROFILE\.dsh\profiles\desktop\cordis.patch.yml"
 ```
 
+> **Linux 服务器**（如香港机器）请先看 [`SERVER.md`](SERVER.md)：那边 profile 是 `web` 不是 `desktop`，
+> 且 `dsh --profile desktop` 会被 CLI 直接拒绝（`managed exclusively by the Electron application`）。
+> 安装器会自动探测 profile，也可以显式 `--profile web`。
+
 ---
 
 ## 方式一：一键安装（推荐）

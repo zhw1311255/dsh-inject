@@ -4,7 +4,7 @@
 
 - 插件本体：`plugin/`（ESM，零依赖，34 个文件）
 - 一键安装：`node install.mjs`
-- 安装教程：[`docs/INSTALL.md`](docs/INSTALL.md) · 让 AI 装：[`docs/AI-INSTALL.md`](docs/AI-INSTALL.md)
+- 安装教程：[`docs/INSTALL.md`](docs/INSTALL.md) · 让 AI 装：[`docs/AI-INSTALL.md`](docs/AI-INSTALL.md) · 服务器测试：[`docs/SERVER.md`](docs/SERVER.md)
 - 插件技术手册：[`plugin/README.md`](plugin/README.md)
 
 > 这是**插件**，不是一份提示词文件。它以 npm 包形态装进 DSH 的 profile，通过宿主自己的 `systemPrompt.section()` 与 `llm/stream` 钩子工作。
@@ -189,6 +189,7 @@ install.mjs              一键安装/卸载（幂等、可预演、装后自检
 docs/
   INSTALL.md             安装教程：四种方式、验收、排错表、回滚
   AI-INSTALL.md          贴给 AI 的完整安装指令（含硬性禁止与判定标准）
+  SERVER.md              Linux 服务器部署测试：`dsh web`、SSH 隧道、A/B 测试清单
   PAYLOAD.md             payload 重构依据与 lint 规则
 plugin/
   index.js               插件入口：三段各自 try/catch，永不抛

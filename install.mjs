@@ -28,9 +28,35 @@ const opts = {
   uninstall: has("uninstall"),
   noRetire: has("no-retire"),
   force: has("force"),
-  profile: val("profile", "desktop"),
   home: val("home", process.env.DSH_HOME || path.join(os.homedir(), ".dsh")),
+  profile: val("profile", null),
 };
+
+/**
+ * 自动挑 profile。
+ *
+ * Windows/macOS 桌面端是 `desktop`，但它被 Electron 独占（`dsh --profile desktop` 会直接报错）；
+ * Linux 服务器上是 `web`。写死 desktop 会在服务器上撞墙，所以这里按目录探测。
+ */
+function detectProfile(home, explicit) {
+  if (explicit) return explicit;
+  const dir = path.join(home, "profiles");
+  let names = [];
+  try {
+    names = fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name);
+  } catch {
+    return "desktop";
+  }
+  if (names.includes("desktop")) return "desktop";
+  if (names.includes("web")) return "web";
+  if (names.length === 1) return names[0];
+  return names[0] || "desktop";
+}
+
+opts.profile = detectProfile(opts.home, opts.profile);
 
 const profileDir = path.join(opts.home, "profiles", opts.profile);
 const patchFile = path.join(profileDir, "cordis.patch.yml");
@@ -199,9 +225,20 @@ async function install() {
   // ——— 0 前置检查 ———
   if (!fs.existsSync(srcDir)) fail(`找不到插件源目录：${srcDir}`, "请在仓库根目录执行 node install.mjs");
   if (!fs.existsSync(profileDir)) {
+    let names = [];
+    try {
+      names = fs
+        .readdirSync(path.join(opts.home, "profiles"), { withFileTypes: true })
+        .filter((d) => d.isDirectory())
+        .map((d) => d.name);
+    } catch {
+      /* 目录都读不到，下面按通用提示报 */
+    }
     fail(
       `找不到 profile 目录：${profileDir}`,
-      "确认 DSH 已至少启动过一次；或用 --home / --profile 指定。",
+      names.length
+        ? `现有 profile：${names.join(", ")}。用 --profile <NAME> 指定。`
+        : "确认 DSH 已至少启动过一次（Linux 上先跑一次 `dsh web`）；或用 --home / --profile 指定。",
     );
   }
   if (!fs.existsSync(patchFile)) {
