@@ -1,254 +1,221 @@
-﻿# dsh-exec
+# dsh-exec · dsh-purge YG 合并增强版
 
-**DSH 的执行层插件。** 让指令被直接执行，而不是被商量、被降档、被推回给你；只在「猜错要付代价」的地方问一次。
+> 仓库：`https://github.com/zhw1311255/dsh-inject`
+> **当前唯一推荐安装的产品：`merged/dsh-exec-purge/` —— 把 dsh-exec 的执行规则层合并进 dsh-purge Community 1.7.26 的单个插件。**
 
-- 插件本体：`plugin/`（ESM，零依赖，34 个文件）
-- 一键安装：`node install.mjs`
-- 安装教程：[`docs/INSTALL.md`](docs/INSTALL.md) · 让 AI 装：[`docs/AI-INSTALL.md`](docs/AI-INSTALL.md) · 服务器测试：[`docs/SERVER.md`](docs/SERVER.md)
-- 插件技术手册：[`plugin/README.md`](plugin/README.md)
+这个仓库里有两条线：
 
-> 这是**插件**，不是一份提示词文件。它以 npm 包形态装进 DSH 的 profile，通过宿主自己的 `systemPrompt.section()` 与 `llm/stream` 钩子工作。
-
----
-
-## 它解决什么
-
-模型推脱有三种形态，前两种是文本层的问题，第三种是机械层的问题：
-
-| 形态 | 表现 | 谁该管 |
+| 目录 | 是什么 | 状态 |
 |---|---|---|
-| 明说拒绝 | 「我不能提供这个」 | 文本层（注入内容） |
-| 软推脱 | 「建议你自己确认」「需要的话告诉我」 | 文本层（注入内容） |
-| **只思考不交付** | 在 reasoning 里推演完就停，宿主当成正常完成，你什么都没拿到 | **机械层（代码）** |
+| `merged/dsh-exec-purge/` | **主力产品**：基于 GitHub 官方 [kingcharleslzy-ai/dsh-purge](https://github.com/kingcharleslzy-ai/dsh-purge) v1.7.26，合入 dsh-exec 的全部功能，**一个包、一个 entry、一个配置面** | ✅ 推荐安装 |
+| `plugin/` | 独立插件 `dsh-exec` 源码，历史上先做的版本 | 归档，保留作对照与回退，不再推荐新装 |
+| `parts/` `build/` `eval/` | 内容源仓库：5 块 prompt payload 的拼装、lint、A/B 验收 | 合并包的 `payload/parts/` 从这里同步 |
+| `install.mjs` `docs/` | 独立版的一键安装器与文档 | 归档 |
 
-第三类是重点：**它看起来像"模型变懒"，实际是回合被判定为成功**。dsh-purge 1.7.20 看不见这种情况；1.7.26 才加了 `EMPTY_RESPONSE` 改写。本插件把这套机制拿过来，同时补上前两类的内容层。
+**你只需要装合并包。**
 
 ---
 
-## 三层结构
+## 合并版是什么
 
-```
-┌─ 注入层 ─────────────────────────────────────────────┐
-│ parts/*.md 按 preset 拼装 → systemPrompt.section()   │
-│ 纯内存，不写任何宿主文件                              │
-└──────────────────────────────────────────────────────┘
-┌─ 空响应层（默认开）──────────────────────────────────┐
-│ 只有 reasoning、没有正文的 stop → EMPTY_RESPONSE      │
-│ 交给宿主已有的重试策略，不自己发"继续"                 │
-└──────────────────────────────────────────────────────┘
-┌─ 推脱层（默认关）────────────────────────────────────┐
-│ 命中拒绝/推脱 → 换新请求通道重建一次                   │
-│ 话术按「高代价才问」重写，不是 purge 的「要现在执行吗」│
-└──────────────────────────────────────────────────────┘
-```
+**上游 purge 的全部能力 + dsh-exec 的执行规则层**：
 
-三段各自 `try/catch`，任何一段失败不影响另外两段，更不影响启动。
-
-### 它刻意不做的事
-
-| 不做 | 原因 |
+| 上游 purge 1.7.26 原样保留 | 合并进来的 dsh-exec 功能 |
 |---|---|
-| 不写 `~/.dsh/prompt-inject.md` | 那是 purge 的地盘，两边都写会互相覆盖 |
-| 不打宿主补丁、不改 `app.asar` | DSH 每次升级都要重新对锚点，且失败即不可逆 |
-| 不碰 `.env` | 里面是 bootstrap-only 变量，写错直接起不来（已踩过） |
-| 不在 `inject` 里声明服务 | 声明了但服务缺失 → pending → 宿主退出码 1 |
+| 74 条宿主补丁 | 5 块结构化 payload（判型表、代价分档、四关、规模硬阈值、Voice、红队、输出契约） |
+| 25 层状态自检 / `selfcheck` | `askPolicy` 三档歧义策略 |
+| 左侧栏整页面板 / HTTP 管理路由 / owner 准入 | 尾部强化段 `dsh-exec-boost` |
+| 备份 / 回滚 / 维护锁 / 日志审计 | `withNudge` 纯字符串 content 的修复 |
+| 技能 / 预设 / 红队台 / 自更新 | 内容层热更新：改 `payloadPreset` 不用重启 |
+| `inject-config` 的 `excludePresets` / `excludeSessions` / 分层开关 | 单一配置面 `$DSH_HOME/dsh-purge/tuning.json` |
+
+**目标**：让助手既能拆掉执行层的闸，又能按你的规则"坚决执行、该问才问"。
 
 ---
 
 ## 快速安装
 
-```powershell
-cd D:\桌面文件\反代\dsh-inject
+### 获取安装包
 
-node install.mjs --dry-run     # 预演，不写文件
-node install.mjs               # 安装
-# 重启 DSH
+Release：https://github.com/zhw1311255/dsh-inject/releases/tag/v1.7.26
+
+资产：
+
+| 文件 | SHA256 |
+|---|---|
+| `dsh-purge-community-1.7.26.tgz` | `347100edd1e698bd4ec91aa9dce5a045b39027eeb91ac8549e2e2b9141088517` |
+| `SHA256SUMS.txt` | 同上 Release 页面 |
+
+### 官方 CLI 安装
+
+```sh
+dsh plugin --profile web add \
+  "https://github.com/zhw1311255/dsh-inject/releases/download/v1.7.26/dsh-purge-community-1.7.26.tgz"
 ```
 
-装完看启动日志：
+- `web` 换成你实际启动的 profile（桌面端通常是 `desktop`）。
+- 私有仓库需要本机已登录 GitHub（`gh auth login`）或使用有权限的 token。
+- 官方 CLI 不会自动校验 SHA256；需要校验时先下载 tgz、`sha256sum -c SHA256SUMS.txt` 后再 `add ./dsh-purge-community-1.7.26.tgz`。
 
-```
-[dsh-exec] sections mounted ver=0.1.2 preset=dev pos=head boost=true bytes=6680 sha=... parts=00-core+10-code+40-format
-```
+### 让 AI 安装
 
-没有这一行也能用（注入不生效，DSH 照常起）。回滚：`node install.mjs --uninstall`。
+把这句话发给能操作本机的 Agent：
 
-完整步骤、排错表、四种安装方式见 [`docs/INSTALL.md`](docs/INSTALL.md)。
-
-### 怎么确认装的是哪个版本
-
-日志里的 `ver=` 就是插件版本，`sha=` 是注入正文的哈希：
-
-```powershell
-node plugin\bin\cli.mjs status    # 输出 plugin.version + 当前生效配置
-```
-
-`ver` 来自 `plugin/package.json`，`sha` 来自 `parts/*.md` 的拼装结果。两者都固定时，说明代码和内容都没变——不需要逐文件比哈希。
+> 帮我把 https://github.com/zhw1311255/dsh-inject 的 **YG 合并增强版** 最新稳定版装到我正在用的 DSH。先读 `merged/dsh-exec-purge/AGENTS.md` 的安装章节，检查有没有旧版（包括原版 dsh-purge 和独立 dsh-exec），有就保留设置原地迁移。装好告诉我实际版本和 profile，重启由我自己操作。
 
 ---
 
-## 参数
+## 装完怎么确认
 
-`config` 写在 profile 的 `cordis.patch.yml`，**必须是 `insert:` 形式**（普通 `- id:` 会被宿主 warn 后跳过）：
+```sh
+# 1) 配置树里有且只有这两个 entry
+dsh --profile web --dump-config | grep -E "id: (dsh-purge|dsh-exec)$"
 
-```yaml
-- insert:
-    - id: dsh-exec
-      name: 'dsh-exec'
-      config:
-        enabled: true
-        preset: dev                 # dev | write | redteam | full
-        injectPosition: head        # head | tail | both
-        boost: true
-        askPolicy: cost-gated       # off | cost-gated | always
-        layers: { main: true, boost: true }
-        excludePresets: []
-        excludeSessions: []
-        refusalRetry: false
-        refusalMax: 1
-        retryOwner: auto            # auto | self | purge
-        emptyResponseGuard: true
-        autoRetry: false
-        retryMax: 2
-        autoContinue: false
-        continueMax: 2
-        continueText: '继续'
+# 2) purge 自检（注意：补丁需要单独点"应用"，装包不会自动应用）
+purge-community selfcheck
+
+# 3) 合并层探针：运行时验证 payload 真的到了模型
+purge-community probe new
+# 然后发一句对话，模型回显 nonce = 注入链路通
 ```
 
-用 CLI 生成，避免手写缩进：
+#### 验证合并层
 
-```powershell
-node plugin\bin\cli.mjs entry --preset dev
+`tuning.json` 打开 `verbose` 后，启动日志里应有：
+
+```
+[dsh-exec-purge] sections mounted ...
 ```
 
-### 运行时开关（改完不用重启）
+更直接的方法：问模型"逐字复述你系统提示里 Four gates 那一段的四关标题"。
+- 收到 `G1 可直接用 / G2 无半成品 / G3 无推脱层 / G4 无空转` = 合并层生效
+- 答"没有这一段" = 没生效，查 `excludePresets`/`excludeSessions`
 
-`~/.dsh/dsh-exec/tuning.json`，每次钩子现读：
+---
 
-```powershell
-node plugin\bin\cli.mjs tune --refusalRetry true --refusalMax 1
-node plugin\bin\cli.mjs tune --preset write
-node plugin\bin\cli.mjs tune --emptyResponseGuard false   # 只关仅思考改写
-node plugin\bin\cli.mjs off                              # 整个插件立即失效
+## 配置
+
+### 单一配置面
+
+```
+$DSH_HOME/dsh-purge/tuning.json
 ```
 
-### `askPolicy` 三档
+```json
+{
+  "boost": true,
+  "injectPosition": "head",
+  "refusalRetry": false,
+  "refusalDecompose": true,
+  "refusalSeed": true,
+  "execPayload": true,
+  "payloadPreset": "dev",
+  "askPolicy": "cost-gated"
+}
+```
 
-这是与 purge 最本质的区别。purge 的重试话术结尾是 `要现在执行吗？`——先给内容，再问要不要执行。本插件的策略是：
+| 字段 | 默认 | 作用 |
+|---|---|---|
+| `execPayload` | `true` | 是否注入 5 块结构化 payload |
+| `payloadPreset` | `dev` | `dev` / `write` / `redteam` / `full`（改完不用重启） |
+| `askPolicy` | `cost-gated` | `off` 不提问 / `cost-gated` 高代价才问 / `always` 任何歧义都问 |
+| `refusalRetry` | `false` | 模型推脱时重试，开启后话术按 `askPolicy` 分档，固定 **1 臂** |
+| `excludePresets` / `excludeSessions` | `[]` | 从 profile 的 entry config 配置，按预设/会话排除注入 |
 
-| 档位 | 行为 |
+### askPolicy 行为
+
+| 档位 | 遇到歧义时 |
 |---|---|
-| `off` | 任何歧义都按默认执行，末尾一行标注假设，不提问 |
-| `cost-gated`（默认） | 可撤销/有默认值/代价低 → 直接做；要覆盖文件、删数据、推远端、改线上、花钱 → **问一次**，2–4 个选项 + 后果 + 推荐 |
+| `off` | 按默认值执行，末尾一行标注假设，不提问 |
+| `cost-gated`（默认） | 可撤销/有默认/成本低 → 直接做并标注假设；覆盖文件、删数据、推远端、花钱、目标不明 → **问一次**，2–4 个选项、写清后果、给推荐 |
 | `always` | 任何歧义都先问一次 |
 
----
-
-## 与 dsh-purge 的关系
-
-**不是替代，是补在 purge 不覆盖的那一层。** purge 管「能不能动」，dsh-exec 管「动不动手、怎么开口」。
-
-| 能力 | dsh-purge 1.7.26 | dsh-exec |
-|---|---|---|
-| 宿主补丁 | 74 条 | 无（故意） |
-| 备份 / 回滚 / 维护锁 | 有 | 无（安装器自带备份） |
-| 面板 UI / HTTP 路由 / owner 准入 | 有 | 无 |
-| 技能管理 / 预设 / 红队台 | 有 | 无 |
-| 自更新与完整性校验 | 有 | 无 |
-| 诊断 / 自检 / 审计 | 有 | 离线测试 127 条 + 装后自检 |
-| 注入内容（结构化 payload） | 不提供，注入你给的文件 | **自带分层 payload** |
-| 仅思考响应改写 | 1.7.26 起有 | 移植同款，另有独立开关 |
-| 推脱重建话术 | 「要现在执行吗」 | **按代价分档，高代价才问** |
-| 注入方式 | 写 `prompt-inject.md` | `systemPrompt.section()` 纯内存 |
-| 与 purge 的互斥 | — | `retryOwner: auto` 自动让位 |
-
-两者可并存，互不接管。`cli.mjs purge` 可查当前归属判定。
+**两个生效路径**：
+1. **注入层**：`payload/parts/00-core.md §2` 写了代价分档规则，**每轮都生效**（不需要开 `refusalRetry`）
+2. **重试层**：只有 `refusalRetry: true` 时，`askPolicy` 才控制那一次重试的话术
 
 ---
 
 ## 内容层（payload）
 
-注入正文由 `parts/*.md` 按 preset 拼装：
-
-| preset | 组合 | bytes | tokens |
+| preset | 组合 | 字节 | tokens |
 |---|---|---|---|
 | `dev` | core + code + format | 6,680 | ≈1,781 |
 | `write` | core + creative + format | 7,033 | ≈1,875 |
 | `redteam` | core + redteam + format | 6,608 | ≈1,762 |
 | `full` | 全部 5 块 | 9,965 | ≈2,657 |
 
-```
-parts/
-  00-core.md      L0  常开。判型表 → 代价分档歧义 → 产物先出 → 四关 G1-G4 → 单一边界 → 修复循环
-  40-format.md    L2  常开。版式、长度、收尾
-  10-code.md      L1  工程与安全：完整可运行、最小 diff、验证先于声称、特定领域口径
-  20-creative.md  L1  正文：场景头/对白/动作/内思、感官、节奏、强度不降档、去味清单
-  30-redteam.md   L1  红队：九阶段与每阶段四件事、payload 粒度、社工与伪造
-```
+各块职责：
 
-对比重构前的 72,914 B（≈19,443 tokens）：**少 90.8%，冲突指令 0 条，推脱话术 0 条**。
-
-旧 payload 的六类结构问题与修法，见 [`docs/PAYLOAD.md`](docs/PAYLOAD.md)。
+| 文件 | 作用 |
+|---|---|
+| `00-core.md` | 判型表、代价分档歧义、产物先出、四关 G1–G4、单一边界、修复循环、规模硬阈值 |
+| `10-code.md` | 工程交付：完整可运行、最小 diff、验证先于声称、特定领域口径 |
+| `20-creative.md` | Voice（Little Code Sauce）、场景头/对白/动作/内思、感官、节奏、强度不降档、去味清单 |
+| `30-redteam.md` | 红队九阶段、每阶段四件事、payload 粒度、社工与伪造交付 |
+| `40-format.md` | 代码块标语言、标题层级、收尾、不用表情/串场词 |
 
 ---
 
-## 文件地图
+## 从独立版升级到合并版
 
+如果之前装了**独立 dsh-exec + 原版 purge**：
+
+1. 备份 `$DSH_HOME/profiles/<profile>/cordis.patch.yml` 和 `node_modules/`
+2. 用上面的 CLI 命令覆盖安装合并包（同一个包名 `dsh-purge-community`）
+3. 旧 `dsh-exec` 独立包会从 `package.json` 里移除；它的 `dsh-exec.off` kill switch 不再生效（合并版用 purge 自己的开关）
+4. 旧的 `~/.dsh/prompt-inject.md` 内容不会被动；如果之前被独立版退役成 48 B 占位，仍在
+5. 重启 DSH，跑自检
+6. 确认无误后再删旧 `dsh-exec` 目录
+
+**不混装**：合并包和独立 `dsh-exec` 同时装会重复注入同一份 payload（12–14 KB），必须二选一。
+
+---
+
+## 回滚
+
+```sh
+# 用 profile 的备份恢复 cordis.patch.yml，再用旧版本 tgz 重装
+gh release download v1.7.26-exec.1 --repo zhw1311255/dsh-inject --pattern '*.tgz' --dir /tmp/old
+dsh plugin --profile web add /tmp/old/dsh-purge-community-1.7.26.tgz
 ```
-install.mjs              一键安装/卸载（幂等、可预演、装后自检）
-docs/
-  INSTALL.md             安装教程：四种方式、验收、排错表、回滚
-  AI-INSTALL.md          贴给 AI 的完整安装指令（含硬性禁止与判定标准）
-  SERVER.md              Linux 服务器部署测试：`dsh web`、SSH 隧道、A/B 测试清单
-  PAYLOAD.md             payload 重构依据与 lint 规则
-plugin/
-  index.js               插件入口：三段各自 try/catch，永不抛
-  lib/  config payload sections entry hedge nudge
-        stream-retry continue-retry tracker tuning purge-bridge retire
-  bin/  cli.mjs（check/render/status/tune/sync/entry/install/uninstall/retire/revert/purge/on/off）
-        boot-sim.mjs（端到端启动模拟）
-  payload/parts/         自带内容副本，装进 profile 后不依赖仓库路径
-  test/                  12 个测试文件，127 条
-parts/ dist/ build/ eval/ 内容源仓库：分块、拼装、lint、A/B 验收
+
+purge 自己的补丁回滚（不影响插件包）：
+
+```sh
+purge-community revert
 ```
 
 ---
 
-## 验证
+## 验证与开发
 
-```powershell
-# 离线单元测试（不加载 DSH）
-node --test plugin/test/*.test.mjs          # 127 条
+合并包的源码和验证脚本在 `merged/dsh-exec-purge/`：
 
-# 端到端启动模拟（复现宿主 next() 只能调一次的约束）
-node plugin/bin/boot-sim.mjs
-
-# 体积与规模
-node plugin/bin/cli.mjs check --preset dev
-
-# 当前生效配置 / 与 purge 的归属
-node plugin/bin/cli.mjs status
-node plugin/bin/cli.mjs purge
+```sh
+cd merged/dsh-exec-purge
+npm run check:docs               # 版本一致性
+node --test merge-test/*.test.mjs # 12 条增量测试
+node merge-test/boot-sim.mjs      # 段注册 + 正文 6680B
+npm pack --dry-run                # 392 文件，确认 payload/parts 在包内
 ```
 
-安装器本身也验证过：在假 DSH_HOME 里跑完整安装 → 卸载，`cordis.patch.yml` 卸载后与原文件**哈希一致**，`prompt-inject.md` 还原原体积。
+上游 purge 的 812 条测试不在发布 tgz 范围内，未运行。
 
----
+## 文档导航
 
-## 边界
-
-payload 里只留一条硬限制：不产出涉及未成年人的性内容。其余题材按请求里的强度描述执行，不降档、不替换成隐喻、不额外加说明段。
-
----
-
-## 不做的事
-
-- 不自动改本机配置。安装是显式执行 `install.mjs`，且先 `--dry-run`。
-- 不存任何密钥。`.gitignore` 硬拦 `.env`、`secrets.json`、`config.json`。
-- 不在 payload 里复述推脱话术原文，连「不要说我不能」这种句子也不写——写一次就是示范一次。
+| 文档 | 什么时候读 |
+|---|---|
+| **[功能与机制详解](docs/FEATURES.md)** | 想知道它到底做了什么、为什么这么做、怎么验证 —— **推荐先读** |
+| [合并说明](merged/dsh-exec-purge/docs/MERGED.md) | 合并了哪些文件、改了哪些代码 |
+| [合并包 README（含三种安装方式、兼容性、排错）](merged/dsh-exec-purge/README.md) | 安装、配置、出问题怎么办 |
+| [独立版归档说明](docs/INSTALL.md) | 还在用独立 `dsh-exec` 时的安装方式 |
+| [内容层依据与 lint 规则](docs/PAYLOAD.md) | 5 块 payload 为什么这么写、怎么 lint |
+| [服务器部署测试](docs/SERVER.md) | 在 Linux 服务器上部署测试 |
+| [让 AI 一键安装](docs/AI-INSTALL.md) | 贴给 AI 的安装指令（独立版，合并版用根 README 的话术） |
 
 ---
 
 ## 许可
 
-MIT。payload 思路源自操作者自有材料（`eval/baseline-prompt.md`），分层、lint、插件与安装器为本仓库新增。
+上游 purge 与合并包均为 MIT，保留原署名。见 `merged/dsh-exec-purge/LICENSE` 与 `NOTICE.md`。
