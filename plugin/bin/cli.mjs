@@ -13,6 +13,7 @@ import {
   tuningPath,
 } from "../lib/config.js";
 import { checkScale, renderPayload } from "../lib/payload.js";
+import { buildEntryYaml, validateEntryYaml } from "../lib/entry.js";
 
 const argv = process.argv.slice(2);
 const cmd = argv[0] || "status";
@@ -131,19 +132,38 @@ function cmdSync() {
   return n > 0 ? 0 : 1;
 }
 
+/**
+ * 打印可直接粘贴进 profile cordis.patch.yml 的条目。
+ *
+ * 必须是 insert 形式：宿主的 applyEntryPatches 对「普通条目」是按 id 匹配已有条目，
+ * 匹配不到只 warn 然后跳过；只有 `- insert:` 才会把新条目 push 进树里。
+ */
+function cmdEntry() {
+  const cfg = buildConfig();
+  const text = buildEntryYaml(cfg);
+  const problems = validateEntryYaml(text);
+  process.stdout.write(text);
+  if (problems.length) {
+    console.error(`ENTRY INVALID: ${problems.join("; ")}`);
+    return 1;
+  }
+  return 0;
+}
+
 const table = {
   check: cmdCheck,
   render: cmdRender,
   status: cmdStatus,
   tune: cmdTune,
   sync: cmdSync,
+  entry: cmdEntry,
   off: () => cmdSwitch(false),
   on: () => cmdSwitch(true),
 };
 
 const fn = table[cmd];
 if (!fn) {
-  console.log("usage: dsh-exec <check|render|status|tune|sync|on|off> [--preset dev] [--source DIR]");
+  console.log("usage: dsh-exec <check|render|status|tune|sync|entry|on|off> [--preset dev] [--source DIR]");
   process.exit(1);
 }
 process.exit(fn());

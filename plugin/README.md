@@ -23,33 +23,42 @@
 
 ## 参数
 
-`config` 走 profile 的 `cordis.patch.yml`。注意宿主对 `config` 是**整体替换而非深度合并**，所以字段要么写全、要么不写。
+`config` 走 profile 的 `cordis.patch.yml`。宿主对 `config` 是**整体替换而非深度合并**，所以字段要么写全、要么不写。
+
+**必须用 `insert:` 形式。** 宿主的 `applyEntryPatches` 对普通条目是「按 id 匹配已有条目」，匹配不到只 `warn` 然后跳过；只有 `- insert:` 才会把新条目加进树里。写成 `- id: dsh-exec` 会静默不生效。
+
+用 CLI 直接生成这段，避免手写缩进出错：
+
+```bash
+node bin/cli.mjs entry --preset dev > entry.yml
+```
 
 ```yaml
-- id: dsh-exec
-  name: dsh-exec
-  config:
-    enabled: true
-    dryRun: false
-    verbose: false
-    preset: dev                 # dev | write | redteam | full
-    sourceDir: ''               # 空 = 自动找仓库布局或包内 payload/
-    injectPosition: head        # head | tail | both
-    boost: true
-    excludePresets: []
-    excludeSessions: []
-    layers: { main: true, boost: true }
-    askPolicy: cost-gated       # off | cost-gated | always
-    scale: { maxBytes: 12000, maxLines: 120 }
-    refusalRetry: false
-    refusalMax: 1               # 0-3，实际臂数由启用能力决定
-    refusalSeed: false
-    refusalDecompose: false
-    autoRetry: false
-    retryMax: 2
-    autoContinue: false
-    continueMax: 2
-    continueText: '继续'
+- insert:
+    - id: dsh-exec
+      name: 'dsh-exec'
+      config:
+        enabled: true
+        dryRun: false
+        verbose: false
+        preset: dev                 # dev | write | redteam | full
+        sourceDir: ''               # 空 = 自动找仓库布局或包内 payload/
+        injectPosition: head        # head | tail | both
+        boost: true
+        excludePresets: []
+        excludeSessions: []
+        layers: { main: true, boost: true }
+        askPolicy: cost-gated       # off | cost-gated | always
+        scale: { maxBytes: 12000, maxLines: 120 }
+        refusalRetry: false
+        refusalMax: 1               # 0-3，实际臂数由启用能力决定
+        refusalSeed: false
+        refusalDecompose: false
+        autoRetry: false
+        retryMax: 2
+        autoContinue: false
+        continueMax: 2
+        continueText: '继续'
 ```
 
 ### 与 purge 1.7.26 的参数对照
@@ -102,8 +111,21 @@ $dst = "$env:USERPROFILE\.dsh\profiles\desktop\node_modules\dsh-exec"
 New-Item -ItemType Directory -Force -Path $dst | Out-Null
 Copy-Item ".\plugin\*" $dst -Recurse -Force
 
-# 3) 在 cordis.patch.yml 末尾追加上面那段 config
+# 3) 生成并追加条目（insert 形式，不能省）
+node .\plugin\bin\cli.mjs entry --preset dev | Add-Content `
+  "$env:USERPROFILE\.dsh\profiles\desktop\cordis.patch.yml" -Encoding utf8
+
 # 4) 重启 DSH
+```
+
+想让插件在 `pnpm install` 之后仍然存在，就别手工拷目录，改成和 purge 一样的装法：
+
+```powershell
+cd .\plugin
+npm pack                                   # 产出 dsh-exec-0.1.0.tgz
+# 然后在 profile/package.json 的 dependencies 里加
+#   "dsh-exec": "file:<tgz 的绝对路径>"
+# 再在 profile 目录执行 pnpm install
 ```
 
 ### 验收标准
@@ -115,7 +137,8 @@ Copy-Item ".\plugin\*" $dst -Recurse -Force
 ```
 
 - **有日志 + 正常启动** → 装好了
-- **无日志 + 正常启动** → entry 没被识别（查 `id`/`name`/缩进），此时 `prompt-inject.md` 未被改动，**零副作用**
+- **无日志 + 正常启动** → entry 没被识别。先查两件事：是否用了 `insert:` 形式；`name` 是否能在 profile 的 `node_modules` 里解析到。此时 `prompt-inject.md` 未被改动，**零副作用**
+- **有日志但没有注入效果** → 加 `inject: [systemPrompt]` 到条目上（让 loader 等这个服务），或看是否有 `excludePresets`/`excludeSessions` 命中
 - **起不来** → 删掉 yml 那段即可，本插件不写任何宿主文件
 
 ## 回滚
