@@ -1,7 +1,33 @@
-# dsh-exec · dsh-purge YG 合并增强版
+# dsh-exec · 已转为分离版部署
 
 > 仓库：`https://github.com/zhw1311255/dsh-inject`
-> **当前唯一推荐安装的产品：`merged/dsh-exec-purge/` —— 把 dsh-exec 的执行规则层合并进 dsh-purge Community 1.7.26 的单个插件。**
+>
+> ## ⚠️ 合并版已弃用（2026-12）
+>
+> **当前唯一推荐的部署方式在另一个仓库：[`zhw1311255/dsh-config-jp`](https://github.com/zhw1311255/dsh-config-jp)**
+> 形态是「官方 `dsh-purge-community` + 独立 `dsh-exec`」两个包，不再是本仓库的合并包。
+>
+> ```bash
+> git clone https://github.com/zhw1311255/dsh-config-jp.git
+> cd dsh-config-jp && bash install.sh
+> ```
+>
+> ### 为什么弃用合并包（实测结论）
+>
+> | 问题 | 后果 |
+> |---|---|
+> | 包名与版本和官方 `dsh-purge-community@1.7.26` **完全相同** | 无法区分；官方安装/自更新会把它覆盖，增强层消失，表现为「装了插件但模型照旧推脱」 |
+> | 继承了官方 `dsh.install.tarball`（指向官方 release） | 自更新回到官方版 |
+> | `lib/tuning.js` 默认 `refusalRetries: 0` | 出厂只有 1 臂重试 |
+> | 与官方 25 KB `prompt-inject.md` 同时注入（31.8 KB） | 两套内容互相稀释，结构化规则被淹没 |
+> | 上游一有更新就得重新合并打包 | 升级成本高，容易漏合 |
+>
+> 分离版里 `dsh-exec` 是**独立包名**，不受官方更新影响；自带 3 臂反推脱
+> （execute → reframe → seed 预填），开关在 `~/.dsh/dsh-exec/tuning.json`，改完不用重启。
+
+---
+
+本仓库保留为源码与历史对照：
 
 这个仓库里有两条线：
 
