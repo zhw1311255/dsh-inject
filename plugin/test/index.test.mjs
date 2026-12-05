@@ -324,7 +324,7 @@ test("tuning.json 里的 verbose 能让挂载日志出现，且只出现一次",
   });
 });
 
-test("entry 没写 verbose 且没有 tuning 时不打印任何 info", () => {
+test("默认只打印一行 ready，其余保持 quiet", () => {
   withHome(() => {
     resetTuningCache();
     const ctx = mockCtx();
@@ -336,7 +336,13 @@ test("entry 没写 verbose 且没有 tuning 时不打印任何 info", () => {
     } finally {
       console.log = orig;
     }
-    assert.deepEqual(logs, [], `默认不该有输出：${logs.join(" | ")}`);
+    // 0.5.0 起：挂载成功后固定打印一行「ready」，让「装上了没有」一眼可见；
+    // 其余信息仍按 verbose 控制（单装本插件时这是唯一的成功证据）
+    assert.equal(logs.length, 1, `应只有一行 ready：${logs.join(" | ")}`);
+    assert.match(
+      logs[0],
+      /^\[dsh-exec\] \d+\.\d+\.\d+ ready: arms=\d ask=\S+ inject=\S+ boost=\S+ capability=\S+$/,
+    );
   });
 });
 

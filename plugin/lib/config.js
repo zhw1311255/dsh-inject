@@ -29,6 +29,9 @@ export const DEFAULTS = Object.freeze({
   sourceDir: "",
   injectPosition: "head", // head | tail | both
   capabilityProtocol: true,
+  // 自动把 purge 的 prompt-inject.md 退役成占位：purge 每次启动都会重写这个文件，
+  // 两边同时注入会让两套规则互相稀释（装 purge 再单装本插件时的关键一步）。
+  retirePromptInject: true,
   panelAccess: "any", // any | loopback —— 状态页门禁（loopback 只允许本机 Host 访问） // 注入「先看有哪些工具」的短协议
   firstTurnOnly: false, // 每个会话只注入一次主段
   settleAfterTurns: 0, // 主段注入 N 次后收手（0=不收手）
@@ -162,6 +165,7 @@ export function normalizeConfig(raw = {}) {
     capabilityProtocol: src.capabilityProtocol !== false,
     ...policyFields,
     panelAccess,
+    retirePromptInject: src.retirePromptInject !== false,
 
     askPolicy,
     scale: {

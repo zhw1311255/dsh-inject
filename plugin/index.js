@@ -37,6 +37,7 @@ import {
   sessionEventsOf,
 } from "./lib/continue-retry.js";
 import { createTracker } from "./lib/tracker.js";
+import { applyRetire, planRetire } from "./lib/retire.js";
 
 export const name = "dsh-exec";
 
@@ -152,6 +153,23 @@ export function apply(ctx, rawConfig = {}) {
     /* 连文件系统都读不了时继续尝试挂载，只是没有停机开关 */
   }
 
+  // ——— 0.5) 让本插件成为唯一注入源 ———
+  // 装了 purge 的用户只装本插件时，purge 会在启动时把 25 KB 的 prompt-inject.md 写回来；
+  // 两边同时注入 → 规则互相稀释。这里自动退役成占位（带备份，可用 CLI 还原）。
+  if (!cfg.dryRun && cfg.retirePromptInject) {
+    try {
+      const plan = planRetire();
+      if (plan.action === "retire") {
+        const done = applyRetire();
+        console.log(
+          `[dsh-exec] retired prompt-inject.md: ${plan.bytes} B → placeholder (backup ${done.backup})`,
+        );
+      }
+    } catch (e) {
+      console.warn("[dsh-exec] prompt-inject retire skipped:", String(e?.message || e));
+    }
+  }
+
   const tracker = createTracker();
   const policy = createPolicy();
   const audit = (event) => {
@@ -190,7 +208,12 @@ export function apply(ctx, rawConfig = {}) {
         log.info(
           `sections mounted ver=${version} preset=${effective.preset} pos=${effective.injectPosition} boost=${effective.boost} bytes=${rendered.bytes} sha=${rendered.sha} parts=${rendered.parts.join("+")}`,
         );
-      } catch (e) {
+
+      // 常驻一行（不受 verbose 影响）：让"装上了没有"一眼可见。
+      // 单装本插件时这是唯一的成功证据，缺了会让用户以为没生效。
+      console.log(
+        `[dsh-exec] ${version} ready: arms=${cfg.refusalRetry ? Math.max(1, Math.min(3, cfg.refusalMax || 1)) : 1} ask=${cfg.askPolicy} inject=${cfg.injectPosition} boost=${cfg.boost} capability=${cfg.capabilityProtocol}`,
+      );      } catch (e) {
         console.warn("[dsh-exec] section mount failed:", String(e?.message || e));
       }
     };
