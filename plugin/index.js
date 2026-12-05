@@ -23,6 +23,8 @@ import { checkScale, renderPayload } from "./lib/payload.js";
 import { applyTuning, readTuning } from "./lib/tuning.js";
 import { registerSections } from "./lib/sections.js";
 import { createPolicy } from "./lib/policy.js";
+import { buildSnapshot, renderHtml, sendHtml, sendJson } from "./lib/status-page.js";
+import { computeStats } from "./lib/refusal-stats.js";
 import { buildArms } from "./lib/nudge.js";
 import { readPurgeRetryState, resolveRetryOwner } from "./lib/purge-bridge.js";
 import { RETRY_MARK, markOptions, streamWithRetry, stripMark } from "./lib/stream-retry.js";
@@ -211,6 +213,65 @@ export function apply(ctx, rawConfig = {}) {
     }
   } catch (e) {
     console.warn("[dsh-exec] injection layer skipped:", String(e?.message || e));
+  }
+
+  // ——— 1.5) 状态页：/dsh-exec（HTML）与 /dsh-exec?format=json ———
+  // webServer 是可选服务：拿不到就整段跳过，绝不让启动失败。
+  // 只输出非敏感信息（版本/开关/会话统计），不读 .env、不返回密钥。
+  try {
+    if (typeof ctx?.inject === "function" && typeof ctx?.effect === "function") {
+      ctx.inject(["webServer"], (host) => {
+        try {
+          if (!host?.webServer?.register) return;
+          const snapshotNow = () =>
+            buildSnapshot({
+              version: readVersion(),
+              cfg,
+              tuning: (() => {
+                try {
+                  return readTuning();
+                } catch {
+                  return {};
+                }
+              })(),
+              stats: computeStats(dshHome(), { days: 7 }),
+            });
+          host.effect(() =>
+            host.webServer.register(
+              {
+                kind: "exact",
+                path: "/dsh-exec",
+                handler: (request, response) => {
+                  try {
+                    const snapshot = snapshotNow();
+                    let format = "";
+                    try {
+                      format = new URL(String(request?.url || "/"), "http://localhost").searchParams.get("format") || "";
+                    } catch {
+                      format = "";
+                    }
+                    if (format === "json") sendJson(response, 200, snapshot);
+                    else sendHtml(response, 200, renderHtml(snapshot));
+                  } catch (e) {
+                    try {
+                      sendJson(response, 500, { ok: false, error: String(e?.message || e) });
+                    } catch {
+                      /* 响应已关闭时忽略 */
+                    }
+                  }
+                },
+              },
+              "dsh-exec status page",
+            ),
+          );
+          log.info("status page mounted at /dsh-exec");
+        } catch (e) {
+          console.warn("[dsh-exec] panel route skipped:", String(e?.message || e));
+        }
+      });
+    }
+  } catch (e) {
+    console.warn("[dsh-exec] panel layer skipped:", String(e?.message || e));
   }
 
   if (cfg.dryRun) {
