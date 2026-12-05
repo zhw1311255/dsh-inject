@@ -76,7 +76,10 @@ async function main() {
     assets.find((a) => wanted && a.name === wanted) ||
     assets.find((a) => /^dsh-exec-.*\.tgz$/.test(a.name)) ||
     null;
-  const newer = tag ? cmp(tag, current) > 0 : false;
+  // 两类版本号不可直接比较：仓库 release 是 v1.3.0，插件是 0.3.0。
+  // 以资产文件名里的插件版本为准（dsh-exec-<ver>.tgz），tag 只用来定位 release。
+  const assetVersion = asset ? (String(asset.name).match(/^dsh-exec-(.+)\.tgz$/)?.[1] ?? "") : "";
+  const newer = assetVersion ? cmp(assetVersion, current) > 0 : false;
 
   if (has("download")) {
     if (!asset) {
@@ -127,7 +130,16 @@ async function main() {
   if (has("json")) {
     console.log(
       JSON.stringify(
-        { ok: true, current, latest: tag, newer, asset: asset?.name ?? null, url: asset?.browser_download_url ?? null, repo: REPO },
+        {
+          ok: true,
+          current,
+          latestPlugin: assetVersion || null,
+          latestReleaseTag: tag,
+          newer,
+          asset: asset?.name ?? null,
+          url: asset?.browser_download_url ?? null,
+          repo: REPO,
+        },
         null,
         2,
       ),
