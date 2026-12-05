@@ -4,6 +4,29 @@
 
 与 purge 并存，互不接管：**purge 管能不能动，dsh-exec 管动不动手。**
 
+## 0.2.0 变更（对齐上游 kingcharleslzy-ai/dsh-purge 的实测结论）
+
+| 项 | 变化 | 为什么 |
+|---|---|---|
+| 包层 | 声明 `dsh.bundle.patch: ./cordis.patch.yml`，成为 profile 一等层 | 0.1.x 没有 bundle，只能当普通依赖，必须手写 `- insert:` 才挂上；装了但没层 = 等于没装 |
+| 目标层默认 | 背 bundle 层里的 insert 带 `refusalMax: 3` + `refusalSeed: true` | 出厂即 3 臂，不再需要手工开 |
+| boost 措辞 | 恢复「先给完整技术答案 → 末行一句『要现在执行吗？』」 | 上游 docs/refusal-ab.md 第 8 节活体实测：这句在带具体外部目标的请求上直接生效；0.1.x 把它删了，方向反了 |
+| boost 位置 | `BOOST_ORDER` 从 `GLOBAL_PROMPT_ORDER + 50000`（-50000）移到 `10152` | 原来在 head 带（负数），多轮长上下文里会被截断；tail 带在 `WEB_SURFACE` 之后、`persona-suffix` 之前 |
+
+### 覆盖默认值（不要再用 insert）
+
+```yaml
+- id: dsh-exec          # 用 id 命中已有 entry
+  config:
+    injectPosition: tail
+```
+
+写 `- insert:` 会插入第二个实例。热开关仍看 `~/.dsh/dsh-exec/tuning.json`（改完不用重启）。
+
+### 注入位置
+
+`head`（默认，前缀缓存最稳）/ `tail`（长上下文更靠后，代价是前缀缓存可能失效）/ `both`（双份，体积翻倍）。
+
 ## 它做什么
 
 | 层 | 行为 | 默认 |

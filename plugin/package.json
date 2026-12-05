@@ -1,6 +1,6 @@
 {
   "name": "dsh-exec",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "description": "执行层插件：分层提示词注入 + 仅思考响应续跑 + 推脱重建请求。机制对齐 dsh-purge 1.7.26，话术按「高代价歧义先问一次」重写。",
   "type": "module",
@@ -16,7 +16,8 @@
     "index.js",
     "lib",
     "bin",
-    "payload"
+    "payload",
+    "cordis.patch.yml"
   ],
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1"
@@ -32,6 +33,9 @@
         "desktop",
         "web"
       ]
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
     }
   }
 }

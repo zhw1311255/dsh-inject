@@ -12,7 +12,10 @@ export const RETRY_OWNERS = ["auto", "self", "purge"];
 
 /** 宿主自己的 section 区间：persona-prefix 0、工具段 1000–3000、persona-suffix 10200。 */
 export const GLOBAL_PROMPT_ORDER = -100000; // 与 purge identity.js 同值
-export const BOOST_ORDER = GLOBAL_PROMPT_ORDER + 50000;
+// boost 段放尾部：head 带（负 order）在多轮长上下文里容易被截断，
+// 放在 WEB_SURFACE(10100) 之后、persona-suffix(10200) 之前。
+// TAIL_ORDER 是主段的尾部位（10150），boost 错开 2 位避免同 order。
+export const BOOST_ORDER = 10152;
 export const TAIL_ORDER = 10150;
 
 export const DEFAULTS = Object.freeze({

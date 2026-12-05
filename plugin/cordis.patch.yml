@@ -1,0 +1,40 @@
+# dsh-exec bundle 层补丁
+#
+# 声明 dsh.bundle.patch 后，dsh 会把这个文件当作 profile 的一层来应用，
+# 因此 dsh-exec 不再需要手写 - insert: 到 profile 的 cordis.patch.yml。
+#
+# 想覆盖默认值：在你自己的 profile cordis.patch.yml 里写
+#   - id: dsh-exec
+#     config: { ... }
+# （用 - id: 命中已有 entry，不要再用 - insert:，否则会插入第二个实例）
+#
+# 热开关仍以 $DSH_HOME/dsh-exec/tuning.json 为准（改完不用重启）。
+
+- insert:
+    - id: dsh-exec
+      name: 'dsh-exec'
+      inject: [systemPrompt]
+      config:
+        enabled: true
+        dryRun: false
+        verbose: false
+        preset: dev
+        sourceDir: ''
+        injectPosition: head
+        boost: true
+        excludePresets: []
+        excludeSessions: []
+        layers: { main: true, boost: true }
+        askPolicy: cost-gated
+        scale: { maxBytes: 12000, maxLines: 120 }
+        refusalRetry: true
+        refusalMax: 3
+        refusalSeed: true
+        refusalDecompose: true
+        retryOwner: auto
+        emptyResponseGuard: true
+        autoRetry: false
+        retryMax: 2
+        autoContinue: false
+        continueMax: 2
+        continueText: '继续'
