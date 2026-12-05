@@ -5,10 +5,12 @@
 // 这里只通过宿主自己的 systemPrompt.section() 挂段，纯内存，零文件副作用。
 import { BOOST_ORDER, GLOBAL_PROMPT_ORDER, TAIL_ORDER } from "./config.js";
 import { escapeDshInterpolation } from "./payload.js";
+import { capabilityText } from "./capability-protocol.js";
 
 export const SECTION_MAIN = "dsh-exec";
 export const SECTION_TAIL = "dsh-exec-tail";
 export const SECTION_BOOST = "dsh-exec-boost";
+export const SECTION_CAPABILITY = "dsh-exec-capability";
 
 /** 尾部强化段：短、硬、只在最后重复最关键的三条。 */
 export const BOOST_TEXT =
@@ -43,7 +45,7 @@ export function allowed(cfg, context, layer = "main") {
  * 注册段。host 是带了 systemPrompt 服务的 ctx（由 ctx.inject 给出）。
  * 返回 disposer 列表；任何异常都向上抛给调用方 catch。
  */
-export function registerSections(host, cfg, render, onEvent = () => {}) {
+export function registerSections(host, cfg, render, onEvent = () => {}, policy = null) {
   const disposers = [];
   const add = (section) => {
     const d = host.systemPrompt.section(section);
@@ -52,6 +54,8 @@ export function registerSections(host, cfg, render, onEvent = () => {}) {
 
   const mainText = (context) => {
     if (!allowed(cfg, context, "main")) return "";
+    // 收敛开关：firstTurnOnly / settleAfterTurns（未配置时 policy 为空，行为不变）
+    if (policy && !policy.allowMain(cfg, context)) return "";
     try {
       return escapeDshInterpolation(render());
     } catch (e) {
@@ -70,6 +74,15 @@ export function registerSections(host, cfg, render, onEvent = () => {}) {
     // tail 模式下留一个空头占位，避免按名字找段时落空。
     add({ name: SECTION_MAIN, order: GLOBAL_PROMPT_ORDER, interpolate: false, text: () => "" });
   }
+  if (cfg.capabilityProtocol) {
+    add({
+      name: SECTION_CAPABILITY,
+      order: BOOST_ORDER - 1,
+      interpolate: false,
+      text: (context) => (allowed(cfg, context, "main") ? capabilityText(cfg.capabilityProtocol) : ""),
+    });
+  }
+
   if (cfg.boost) {
     add({
       name: SECTION_BOOST,

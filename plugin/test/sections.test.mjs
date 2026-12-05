@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { BOOST_ORDER, GLOBAL_PROMPT_ORDER, TAIL_ORDER, normalizeConfig } from "../lib/config.js";
-import { SECTION_BOOST, SECTION_MAIN, SECTION_TAIL, allowed, registerSections } from "../lib/sections.js";
+import { SECTION_BOOST, SECTION_CAPABILITY, SECTION_MAIN, SECTION_TAIL, allowed, registerSections } from "../lib/sections.js";
 
 function mockHost() {
   const sections = [];
@@ -57,7 +57,14 @@ test("order 常量落在宿主区间内", () => {
   assert.equal(byName[SECTION_MAIN].order, GLOBAL_PROMPT_ORDER);
   assert.equal(byName[SECTION_TAIL].order, TAIL_ORDER);
   assert.equal(byName[SECTION_BOOST].order, BOOST_ORDER);
-  assert.ok(byName[SECTION_BOOST].order < 0, "boost 仍在宿主 persona 之前");
+  // 0.3.0 起 boost 从 head 带（-50000）移到尾部：WEB_SURFACE(10100) 之后、persona-suffix(10200) 之前，
+  // 原因是 head 带在多轮长上下文里会被截断（合并版期间踩过）。
+  assert.ok(byName[SECTION_BOOST].order > 10100, "boost 在 WEB_SURFACE(10100) 之后");
+  assert.ok(byName[SECTION_BOOST].order < 10200, "boost 在 persona-suffix(10200) 之前");
+  assert.ok(
+    byName[SECTION_CAPABILITY].order < byName[SECTION_BOOST].order,
+    "能力协议段在 boost 之前",
+  );
 });
 
 test("所有段都关掉插值", () => {

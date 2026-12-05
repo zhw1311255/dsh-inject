@@ -21,6 +21,9 @@
         preset: dev
         sourceDir: ''
         injectPosition: head
+        capabilityProtocol: true
+        firstTurnOnly: false
+        settleAfterTurns: 0
         boost: true
         excludePresets: []
         excludeSessions: []

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { normalizePolicyFields } from "./policy.js";
 
 export const PRESETS = ["dev", "write", "redteam", "full"];
 export const INJECT_POSITIONS = ["head", "tail", "both"];
@@ -27,6 +28,9 @@ export const DEFAULTS = Object.freeze({
   preset: "dev",
   sourceDir: "",
   injectPosition: "head", // head | tail | both
+  capabilityProtocol: true, // 注入「先看有哪些工具」的短协议
+  firstTurnOnly: false, // 每个会话只注入一次主段
+  settleAfterTurns: 0, // 主段注入 N 次后收手（0=不收手）
   boost: true,
   excludePresets: [],
   excludeSessions: [],
@@ -132,6 +136,7 @@ export function normalizeConfig(raw = {}) {
   const askPolicy = ASK_POLICIES.includes(src.askPolicy) ? src.askPolicy : DEFAULTS.askPolicy;
   const retryOwner = RETRY_OWNERS.includes(src.retryOwner) ? src.retryOwner : DEFAULTS.retryOwner;
 
+  const policyFields = normalizePolicyFields(src);
   const refusalMax = asInt(src.refusalMax, DEFAULTS.refusalMax, 0, 3);
   const retryMax = asInt(src.retryMax, DEFAULTS.retryMax, 0, 20);
   const continueMax = asInt(src.continueMax, DEFAULTS.continueMax, 0, 20);
@@ -152,6 +157,8 @@ export function normalizeConfig(raw = {}) {
     excludePresets: asList(src.excludePresets, { lower: true }),
     excludeSessions: asList(src.excludeSessions),
     layers: asLayers(src.layers),
+    capabilityProtocol: src.capabilityProtocol !== false,
+    ...policyFields,
 
     askPolicy,
     scale: {

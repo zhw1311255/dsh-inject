@@ -22,6 +22,7 @@ import {
 import { checkScale, renderPayload } from "./lib/payload.js";
 import { applyTuning, readTuning } from "./lib/tuning.js";
 import { registerSections } from "./lib/sections.js";
+import { createPolicy } from "./lib/policy.js";
 import { buildArms } from "./lib/nudge.js";
 import { readPurgeRetryState, resolveRetryOwner } from "./lib/purge-bridge.js";
 import { RETRY_MARK, markOptions, streamWithRetry, stripMark } from "./lib/stream-retry.js";
@@ -150,6 +151,7 @@ export function apply(ctx, rawConfig = {}) {
   }
 
   const tracker = createTracker();
+  const policy = createPolicy();
   const audit = (event) => {
     if (cfg.verbose) console.log("[dsh-exec:audit]", JSON.stringify(event));
   };
@@ -171,7 +173,7 @@ export function apply(ctx, rawConfig = {}) {
       if (sectionsMounted) return;
       sectionsMounted = true;
       try {
-        const disposers = registerSections(host, effective, render, audit);
+        const disposers = registerSections(host, effective, render, audit, policy);
         if (typeof ctx?.effect === "function") {
           ctx.effect(() => () => {
             for (const d of disposers) {
