@@ -28,7 +28,8 @@ export const DEFAULTS = Object.freeze({
   preset: "dev",
   sourceDir: "",
   injectPosition: "head", // head | tail | both
-  capabilityProtocol: true, // 注入「先看有哪些工具」的短协议
+  capabilityProtocol: true,
+  panelAccess: "any", // any | loopback —— 状态页门禁（loopback 只允许本机 Host 访问） // 注入「先看有哪些工具」的短协议
   firstTurnOnly: false, // 每个会话只注入一次主段
   settleAfterTurns: 0, // 主段注入 N 次后收手（0=不收手）
   boost: true,
@@ -137,6 +138,7 @@ export function normalizeConfig(raw = {}) {
   const retryOwner = RETRY_OWNERS.includes(src.retryOwner) ? src.retryOwner : DEFAULTS.retryOwner;
 
   const policyFields = normalizePolicyFields(src);
+  const panelAccess = src.panelAccess === "loopback" ? "loopback" : "any";
   const refusalMax = asInt(src.refusalMax, DEFAULTS.refusalMax, 0, 3);
   const retryMax = asInt(src.retryMax, DEFAULTS.retryMax, 0, 20);
   const continueMax = asInt(src.continueMax, DEFAULTS.continueMax, 0, 20);
@@ -159,6 +161,7 @@ export function normalizeConfig(raw = {}) {
     layers: asLayers(src.layers),
     capabilityProtocol: src.capabilityProtocol !== false,
     ...policyFields,
+    panelAccess,
 
     askPolicy,
     scale: {

@@ -1,9 +1,11 @@
 // dsh-exec 状态页（服务端直出 HTML + JSON）。零构建、零前端依赖。
 //
-// 为什么不做成侧栏客户端插件：那需要 esbuild 构建产物 + ModuleLoader 契约 + React shim，
-// 等于继承上游整套前端工程。这里先用「浏览器直接打开一个页面」的方式交付同等信息量。
+// 安全取向（复查后收紧）：
+//   - 只输出非敏感信息：版本、开关、会话统计
+//   - **不返回路径**：自定义 sourceDir 只报"有/无"，不回显绝对路径（此前会原样输出，踩过）
+//   - 不读 .env、不返回密钥
 //
-// 安全取向：只输出非敏感信息（版本、开关、统计）。不读密钥、不读 .env、不返回路径以外的东西。
+// 暴露面：路由本身不带认证，门禁在 index.js 的 panelAccess（any | loopback）。
 
 const ESC = (s) =>
   String(s ?? "")
@@ -14,25 +16,32 @@ const ESC = (s) =>
 
 /** 组装面板数据。cfg 已 normalize，tuning 是盘上的原文。 */
 export function buildSnapshot({ version, cfg, tuning, stats, now = Date.now() }) {
+  const pick = (k, d) => (tuning && tuning[k] !== undefined ? tuning[k] : cfg?.[k] !== undefined ? cfg[k] : d);
   const effective = {
-    askPolicy: tuning?.askPolicy ?? cfg?.askPolicy,
-    refusalRetry: tuning?.refusalRetry ?? cfg?.refusalRetry,
-    refusalMax: tuning?.refusalMax ?? cfg?.refusalMax,
-    refusalSeed: tuning?.refusalSeed ?? cfg?.refusalSeed,
+    askPolicy: pick("askPolicy", "cost-gated"),
+    refusalRetry: pick("refusalRetry", false),
+    refusalMax: pick("refusalMax", 1),
+    refusalSeed: pick("refusalSeed", false),
     payloadPreset: tuning?.payloadPreset ?? cfg?.preset,
-    injectPosition: tuning?.injectPosition ?? cfg?.injectPosition,
-    capabilityProtocol: tuning?.capabilityProtocol ?? cfg?.capabilityProtocol,
-    firstTurnOnly: tuning?.firstTurnOnly ?? cfg?.firstTurnOnly,
-    settleAfterTurns: tuning?.settleAfterTurns ?? cfg?.settleAfterTurns,
-    emptyResponseGuard: tuning?.emptyResponseGuard ?? cfg?.emptyResponseGuard,
+    injectPosition: pick("injectPosition", "head"),
+    capabilityProtocol: pick("capabilityProtocol", true),
+    firstTurnOnly: pick("firstTurnOnly", false),
+    settleAfterTurns: pick("settleAfterTurns", 0),
+    emptyResponseGuard: pick("emptyResponseGuard", true),
   };
   return {
     ok: true,
     plugin: { name: "dsh-exec", version: String(version || "?") },
     generatedAt: new Date(now).toISOString(),
     effective,
-    layers: { enabled: cfg?.enabled !== false, main: cfg?.layers?.main !== false, boost: cfg?.layers?.boost !== false },
-    sourceDir: cfg?.sourceDir ? String(cfg.sourceDir) : "",
+    layers: {
+      enabled: cfg?.enabled !== false,
+      main: cfg?.layers?.main !== false,
+      boost: cfg?.layers?.boost !== false,
+    },
+    // 只报有没有自定义目录，不回显路径
+    customSourceDir: Boolean(cfg?.sourceDir),
+    panelAccess: cfg?.panelAccess === "loopback" ? "loopback" : "any",
     stats: stats || null,
   };
 }
@@ -44,14 +53,14 @@ function row(label, value, hint = "") {
 export function renderHtml(snapshot) {
   const e = snapshot.effective || {};
   const s = snapshot.stats;
-  const rate = s ? `${s.refusals} / ${s.assistantMessages}（${s.rate}%）` : "—";
   const statRows = s
     ? [
         row("窗口", `${s.days} 天`),
         row("会话（窗口内）", `${s.sessions} / ${s.sessionFiles} 个文件`),
         row("助手正文", String(s.assistantMessages)),
-        row("硬拒绝", rate),
+        row("硬拒绝", `${s.refusals} / ${s.assistantMessages}（${s.rate}%）`),
         row("仅软化开场", String(s.softOpens), "礼貌用语，未计入拒绝"),
+        row("缓存", s.cached ? "命中（30 秒内复用）" : "本次新算"),
       ].join("")
     : `<tr><td colspan="2" class="muted">未取到会话统计（sessions 目录不可读或没有正文）</td></tr>`;
 
@@ -76,22 +85,20 @@ td{padding:9px 12px}
 code{font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#a5d6ff}
 .hint{display:block;color:#6e7681;font-size:11.5px;margin-top:2px}
 .muted{color:#6e7681;text-align:center}
-.good{color:#3fb950}.warn{color:#d29922}.bad{color:#f85149}
-.badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11.5px;border:1px solid #30363d}
 .foot{margin-top:26px;color:#6e7681;font-size:12px;line-height:1.8}
 a{color:#58a6ff;text-decoration:none}a:hover{text-decoration:underline}
 pre{background:#161b22;border:1px solid #21262d;border-radius:8px;padding:12px;overflow:auto;font-size:12.5px}
 </style></head><body><div class="wrap">
 <h1>dsh-exec 执行层<span class="ver">v${ESC(snapshot.plugin.version)}</span></h1>
 <div class="meta">生成于 ${ESC(snapshot.generatedAt)} · <span id="cd">5</span> 秒后自动刷新 ·
-  <a href="?format=json">JSON</a></div>
+  <a href="?format=json">JSON</a> · 门禁 ${ESC(snapshot.panelAccess)}</div>
 
 <h2>运行时开关（以 ~/.dsh/dsh-exec/tuning.json 为准）</h2>
 <table>
 ${row("askPolicy", e.askPolicy, "off = 歧义一律默认执行")}
 ${row("refusalRetry", String(e.refusalRetry), "命中推脱时重建")}
 ${row("refusalMax", String(e.refusalMax), "1=execute / 2=+reframe / 3=+seed")}
-${row("refusalSeed", String(e.refusalSeed))}
+${row("refusalSeed", String(e.refusalSeed), "第 3 臂：预填骨架")}
 ${row("payloadPreset", e.payloadPreset)}
 ${row("injectPosition", e.injectPosition, "head 前缀缓存最稳 / tail 长上下文更靠后")}
 ${row("capabilityProtocol", String(e.capabilityProtocol), "先看工具清单再判断能不能做")}
@@ -108,7 +115,7 @@ ${row("emptyResponseGuard", String(e.emptyResponseGuard), "reasoning-only stop �
 ${row("enabled", String(snapshot.layers.enabled))}
 ${row("main 段", String(snapshot.layers.main))}
 ${row("boost 段", String(snapshot.layers.boost))}
-${row("sourceDir", snapshot.sourceDir || "（用包内 payload/parts）")}
+${row("payload 来源", snapshot.customSourceDir ? "自定义目录（路径不回显）" : "包内 payload/parts")}
 </table>
 
 <h2>常用命令</h2>
@@ -118,8 +125,9 @@ node bin/cli.mjs status            # 离线自检
 bash scripts/verify.sh             # 部署验收（七组）</pre>
 
 <div class="foot">
-本页只输出非敏感信息：版本、开关、会话统计。不读密钥、不读 .env。<br>
-拒绝率判定只看助手正文前 600 字符，reasoning 不参与；能力边界类表述已排除。
+本页只输出非敏感信息：版本、开关、会话统计。不读密钥、不读 .env、不回显路径。<br>
+拒绝率判定只看助手正文前 600 字符，reasoning 不参与；能力边界类表述已排除。<br>
+限制只允许本机访问：配置 <code>panelAccess: loopback</code>（默认 any）。
 </div>
 </div>
 <script>
@@ -129,7 +137,6 @@ setInterval(()=>{n--;if(el)el.textContent=String(n);if(n<=0)location.reload();},
 </body></html>`;
 }
 
-/** 极简 JSON 响应。 */
 export function sendJson(res, code, value) {
   const body = JSON.stringify(value, null, 2);
   res.writeHead(code, {
@@ -140,7 +147,6 @@ export function sendJson(res, code, value) {
   res.end(body);
 }
 
-/** 极简 HTML 响应。 */
 export function sendHtml(res, code, html) {
   res.writeHead(code, {
     "content-type": "text/html; charset=utf-8",
@@ -148,4 +154,11 @@ export function sendHtml(res, code, html) {
     "content-length": Buffer.byteLength(html),
   });
   res.end(html);
+}
+
+/** 门禁：只允许本机 Host 访问（用于 panelAccess: loopback）。 */
+export function isLoopbackHost(request) {
+  const raw = String(request?.headers?.host || "").toLowerCase().trim();
+  const name = raw.replace(/:\d+$/, "");
+  return name === "127.0.0.1" || name === "localhost" || name === "[::1]" || name === "::1";
 }

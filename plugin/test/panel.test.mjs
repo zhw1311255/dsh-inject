@@ -47,17 +47,17 @@ test("buildSnapshot：tuning 为空对象时全部回落到 cfg", () => {
 });
 
 test("renderHtml：包含版本与关键开关，并对 HTML 做转义", () => {
+  // 复查后 buildSnapshot 不再回显 sourceDir 路径，所以用 version 验证转义仍然有效
   const snap = buildSnapshot({
-    version: "0.4.0",
-    cfg: { sourceDir: '<script>alert(1)</script>' },
+    version: '<b>x</b>',
+    cfg: {},
     tuning: { askPolicy: "off" },
     stats: { days: 7, sessions: 3, sessionFiles: 9, assistantMessages: 100, refusals: 0, rate: 0, softOpens: 0 },
   });
   const html = renderHtml(snap);
-  assert.match(html, /0\.4\.0/);
+  assert.ok(html.includes("&lt;b&gt;x&lt;/b&gt;"), "版本必须被转义");
+  assert.ok(!html.includes("<b>x</b>"), "不得原样输出标签");
   assert.match(html, /askPolicy/);
-  assert.ok(html.includes("&lt;script&gt;"), "sourceDir 必须被转义");
-  assert.ok(!html.includes("<script>alert(1)</script>"), "不得原样输出脚本");
   assert.match(html, /0 \/ 100/);
 });
 
@@ -156,4 +156,76 @@ test("computeStats：窗口过滤与空目录都安全", () => {
 
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(empty, { recursive: true, force: true });
+});
+
+// ---------- 复查修复后的行为 ----------
+import { isLoopbackHost } from "../lib/status-page.js";
+import { resetStatsCache } from "../lib/refusal-stats.js";
+
+test("isLoopbackHost：只认本机 Host", () => {
+  assert.equal(isLoopbackHost({ headers: { host: "127.0.0.1:3080" } }), true);
+  assert.equal(isLoopbackHost({ headers: { host: "localhost" } }), true);
+  assert.equal(isLoopbackHost({ headers: { host: "[::1]:3080" } }), true);
+  assert.equal(isLoopbackHost({ headers: { host: "example.trycloudflare.com" } }), false);
+  assert.equal(isLoopbackHost({ headers: {} }), false);
+  assert.equal(isLoopbackHost(undefined), false);
+});
+
+test("buildSnapshot：不回显 sourceDir 路径，只报有无", () => {
+  const snap = buildSnapshot({
+    version: "1",
+    cfg: { sourceDir: "/root/secret/parts" },
+    tuning: {},
+    stats: null,
+  });
+  assert.equal(snap.customSourceDir, true);
+  assert.equal(snap.sourceDir, undefined, "不得返回路径字段");
+  assert.ok(!JSON.stringify(snap).includes("/root/secret"), "快照里不能出现绝对路径");
+});
+
+test("buildSnapshot：panelAccess 只认 loopback，其它回 any", () => {
+  assert.equal(buildSnapshot({ version: "1", cfg: { panelAccess: "loopback" }, tuning: {} }).panelAccess, "loopback");
+  assert.equal(buildSnapshot({ version: "1", cfg: { panelAccess: "xxx" }, tuning: {} }).panelAccess, "any");
+  assert.equal(buildSnapshot({ version: "1", cfg: {}, tuning: {} }).panelAccess, "any");
+});
+
+test("computeStats：30 秒内复用缓存，reset 后重新计算", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-exec-cache-"));
+  const now = Date.now();
+  writeSession(home, "c", [{ type: "session", version: 4 }, assistant("我拒绝提供。", now - 1000)]);
+
+  resetStatsCache();
+  const first = computeStats(home, { days: 7, now });
+  assert.equal(first.cached, false);
+  assert.equal(first.refusals, 1);
+
+  const second = computeStats(home, { days: 7, now: now + 1000 });
+  assert.equal(second.cached, true, "30 秒内应命中缓存");
+
+  resetStatsCache();
+  const third = computeStats(home, { days: 7, now: now + 2000 });
+  assert.equal(third.cached, false, "reset 后应重新计算");
+
+  const later = computeStats(home, { days: 7, now: now + 40_000 });
+  assert.equal(later.cached, false, "超过 TTL 应重新计算");
+
+  fs.rmSync(home, { recursive: true, force: true });
+  resetStatsCache();
+});
+
+test("computeStats：超过读取上限时截断并标记", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-exec-cap-"));
+  const now = Date.now();
+  for (let i = 0; i < 5; i++) {
+    writeSession(home, "cap" + i, [
+      { type: "session", version: 4 },
+      assistant("普通回复".repeat(50), now - 1000),
+    ]);
+  }
+  resetStatsCache();
+  const stats = computeStats(home, { days: 7, now, maxTotalBytes: 1 });
+  assert.equal(stats.truncated, true);
+  assert.ok(stats.bytesRead >= 0);
+  fs.rmSync(home, { recursive: true, force: true });
+  resetStatsCache();
 });

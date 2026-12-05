@@ -23,7 +23,7 @@ import { checkScale, renderPayload } from "./lib/payload.js";
 import { applyTuning, readTuning } from "./lib/tuning.js";
 import { registerSections } from "./lib/sections.js";
 import { createPolicy } from "./lib/policy.js";
-import { buildSnapshot, renderHtml, sendHtml, sendJson } from "./lib/status-page.js";
+import { buildSnapshot, isLoopbackHost, renderHtml, sendHtml, sendJson } from "./lib/status-page.js";
 import { computeStats } from "./lib/refusal-stats.js";
 import { buildArms } from "./lib/nudge.js";
 import { readPurgeRetryState, resolveRetryOwner } from "./lib/purge-bridge.js";
@@ -243,6 +243,17 @@ export function apply(ctx, rawConfig = {}) {
                 path: "/dsh-exec",
                 handler: (request, response) => {
                   try {
+                    // 只服务 GET；其余方法明确拒绝，避免被当成通用接口
+                    const method = String(request?.method || "GET").toUpperCase();
+                    if (method !== "GET") {
+                      sendJson(response, 405, { ok: false, error: "method not allowed" });
+                      return;
+                    }
+                    // 门禁：panelAccess=loopback 时只允许本机 Host
+                    if (cfg.panelAccess === "loopback" && !isLoopbackHost(request)) {
+                      sendJson(response, 403, { ok: false, error: "panel is loopback-only" });
+                      return;
+                    }
                     const snapshot = snapshotNow();
                     let format = "";
                     try {
