@@ -34,7 +34,7 @@ Test-Path "$env:USERPROFILE\.dsh\profiles\desktop\cordis.patch.yml"
 ## 方式一：一键安装（推荐）
 
 ```powershell
-cd D:\桌面文件\反代\dsh-inject
+cd <repo>
 
 node install.mjs --dry-run     # 先预演，不写任何文件
 node install.mjs               # 正式安装
@@ -110,13 +110,13 @@ Copy-Item "$env:USERPROFILE\.dsh\profiles\desktop\cordis.patch.yml" `
 # 2 放插件
 $dst = "$env:USERPROFILE\.dsh\profiles\desktop\node_modules\dsh-exec"
 New-Item -ItemType Directory -Force -Path $dst | Out-Null
-Copy-Item "D:\桌面文件\反代\dsh-inject\plugin\*" $dst -Recurse -Force
+Copy-Item "<repo>\plugin\*" $dst -Recurse -Force
 
 # 3 写 entry（幂等，自动 insert 形式）
-node "D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs" install
+node "<repo>\plugin\bin\cli.mjs" install
 
 # 4 退役旧 payload
-node "D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs" retire
+node "<repo>\plugin\bin\cli.mjs" retire
 
 # 5 重启 DSH
 ```
@@ -130,7 +130,7 @@ node "D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs" retire
 手工拷 `node_modules` 在下次 `pnpm install` 或 `dsh plugin add` 后可能被清掉。要像 purge 一样长期稳定：
 
 ```powershell
-cd D:\桌面文件\反代\dsh-inject\plugin
+cd <repo>\plugin
 npm pack                        # 产出 dsh-exec-0.1.0.tgz
 ```
 
@@ -160,8 +160,8 @@ npm pack                        # 产出 dsh-exec-0.1.0.tgz
 没有日志也能自证：
 
 ```powershell
-node D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs status
-node D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs purge    # 看与 purge 的归属判定
+node <repo>\plugin\bin\cli.mjs status
+node <repo>\plugin\bin\cli.mjs purge    # 看与 purge 的归属判定
 ```
 
 ---

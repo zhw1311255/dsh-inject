@@ -10,7 +10,7 @@
 你的任务：在 Windows 上安装 dsh-exec 插件（DSH 的执行层插件）。严格按顺序执行，每步核对输出。
 
 ## 仓库位置
-D:\桌面文件\反代\dsh-inject
+<repo>
 
 ## 硬性禁止（违反任一条即视为失败）
 1. 不许修改 C:\Users\<用户>\.dsh\.env，一个字都不许。里面只应有 API key。
@@ -25,7 +25,7 @@ D:\桌面文件\反代\dsh-inject
 ### 1. 环境检查
 执行：
   node -v
-  Test-Path "D:\桌面文件\反代\dsh-inject\install.mjs"
+  Test-Path "<repo>\install.mjs"
   Test-Path "$env:USERPROFILE\.dsh\profiles\desktop\cordis.patch.yml"
 
 判定：node 主版本 ≥ 18；两个 Test-Path 都为 True。
@@ -33,7 +33,7 @@ D:\桌面文件\反代\dsh-inject
 
 ### 2. 预演
 执行：
-  cd "D:\桌面文件\反代\dsh-inject"
+  cd <repo>
   node install.mjs --dry-run
 
 判定：退出码 0，输出里出现「前置检查通过」，并且打印出要追加的受管块（含 `- insert:` 与 `id: dsh-exec`）。
@@ -91,13 +91,13 @@ D:\桌面文件\反代\dsh-inject
 
 ```powershell
 # 当前生效配置
-node D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs status
+node <repo>\plugin\bin\cli.mjs status
 
 # 与 purge 的归属判定（谁负责重试、旧 payload 是否已退役）
-node D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs purge
+node <repo>\plugin\bin\cli.mjs purge
 
 # 一键停机（不卸载、不重启）
-node D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs off
+node <repo>\plugin\bin\cli.mjs off
 ```
 
 ## 为什么给 AI 定这么死的规则

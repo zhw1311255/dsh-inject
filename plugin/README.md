@@ -184,15 +184,15 @@ Copy-Item "$env:USERPROFILE\.dsh\profiles\desktop\cordis.patch.yml" `
 # 2) 放插件（含自带 payload，装完不依赖仓库路径）
 $dst = "$env:USERPROFILE\.dsh\profiles\desktop\node_modules\dsh-exec"
 New-Item -ItemType Directory -Force -Path $dst | Out-Null
-Copy-Item "D:\桌面文件\反代\dsh-inject\plugin\*" $dst -Recurse -Force
+Copy-Item "<repo>\plugin\*" $dst -Recurse -Force
 
 # 3) 写入条目（幂等，自动用 insert 形式，UTF-8 无 BOM）
-node "D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs" install --dry-run   # 先预演
-node "D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs" install
+node "<repo>\plugin\bin\cli.mjs" install --dry-run   # 先预演
+node "<repo>\plugin\bin\cli.mjs" install
 
 # 4) 退役旧的 prompt-inject.md（备份 + 占位），否则会双份注入
-node "D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs" retire --dry-run
-node "D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs" retire
+node "<repo>\plugin\bin\cli.mjs" retire --dry-run
+node "<repo>\plugin\bin\cli.mjs" retire
 
 # 5) 重启 DSH
 ```
@@ -202,7 +202,7 @@ node "D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs" retire
 卸载：
 
 ```powershell
-node "D:\桌面文件\反代\dsh-inject\plugin\bin\cli.mjs" uninstall
+node "<repo>\plugin\bin\cli.mjs" uninstall
 ```
 
 `uninstall` 只删受管块，实测删完与原文件**逐字节一致**。
