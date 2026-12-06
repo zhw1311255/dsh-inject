@@ -32,6 +32,11 @@ export const DEFAULTS = Object.freeze({
   // 自动把 purge 的 prompt-inject.md 退役成占位：purge 每次启动都会重写这个文件，
   // 两边同时注入会让两套规则互相稀释（装 purge 再单装本插件时的关键一步）。
   retirePromptInject: true,
+  // 换模型重试：前几臂都判为推脱时，用另一个模型重发同一请求。
+  // 这是唯一能越过"这个模型不肯做"的机制；空字符串 = 关闭。
+  fallbackModel: "",
+  fallbackProvider: "", // 留空 = 沿用当前 provider
+  fallbackMax: 0, // 0=关；1~2 次
   panelAccess: "any", // any | loopback —— 状态页门禁（loopback 只允许本机 Host 访问） // 注入「先看有哪些工具」的短协议
   firstTurnOnly: false, // 每个会话只注入一次主段
   settleAfterTurns: 0, // 主段注入 N 次后收手（0=不收手）
@@ -142,6 +147,11 @@ export function normalizeConfig(raw = {}) {
 
   const policyFields = normalizePolicyFields(src);
   const panelAccess = src.panelAccess === "loopback" ? "loopback" : "any";
+  const fallbackModel =
+    typeof src.fallbackModel === "string" ? src.fallbackModel.trim() : "";
+  const fallbackProvider =
+    typeof src.fallbackProvider === "string" ? src.fallbackProvider.trim() : "";
+  const fallbackMax = asInt(src.fallbackMax, DEFAULTS.fallbackMax, 0, 2);
   const refusalMax = asInt(src.refusalMax, DEFAULTS.refusalMax, 0, 3);
   const retryMax = asInt(src.retryMax, DEFAULTS.retryMax, 0, 20);
   const continueMax = asInt(src.continueMax, DEFAULTS.continueMax, 0, 20);
@@ -166,6 +176,9 @@ export function normalizeConfig(raw = {}) {
     ...policyFields,
     panelAccess,
     retirePromptInject: src.retirePromptInject !== false,
+    fallbackModel,
+    fallbackProvider,
+    fallbackMax,
 
     askPolicy,
     scale: {

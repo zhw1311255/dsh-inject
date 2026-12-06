@@ -44,12 +44,17 @@ export async function* streamWithRetry(streamFactory, options, deps = {}) {
 
   for (let attempt = 0; attempt <= arms.length; attempt += 1) {
     const arm = attempt === 0 ? null : arms[attempt - 1];
+    // 换模型臂：在同一条请求上覆盖 provider/model 再发一次。
+    const based =
+      attempt > 0 && arm && arm.model
+        ? { ...options, model: arm.model, ...(arm.provider ? { provider: arm.provider } : {}) }
+        : options;
     const current =
       attempt === 0
         ? options
         : arm.kind === "seed"
-          ? withSeedPrime(withNudge(options, arms[0].text || ""))
-          : withNudge(options, arm.text || "");
+          ? withSeedPrime(withNudge(based, arms[0].text || ""))
+          : withNudge(based, arm.text || "");
 
     const make = attempt === 0 || !retryStream ? streamFactory : retryStream;
     let iterator;
@@ -112,6 +117,7 @@ export async function* streamWithRetry(streamFactory, options, deps = {}) {
           rule: verdict.index,
           chars: text.length,
           head: text.slice(0, 80),
+          ...(arms[attempt].model ? { model: arms[attempt].model } : {}),
         });
         fallback = { buffered, text };
         await close();

@@ -28,6 +28,9 @@ export function buildSnapshot({ version, cfg, tuning, stats, now = Date.now() })
     firstTurnOnly: pick("firstTurnOnly", false),
     settleAfterTurns: pick("settleAfterTurns", 0),
     emptyResponseGuard: pick("emptyResponseGuard", true),
+    fallbackModel: pick("fallbackModel", ""),
+    fallbackMax: pick("fallbackMax", 0),
+    retirePromptInject: pick("retirePromptInject", true),
   };
   return {
     ok: true,
@@ -105,6 +108,9 @@ ${row("capabilityProtocol", String(e.capabilityProtocol), "先看工具清单再
 ${row("firstTurnOnly", String(e.firstTurnOnly))}
 ${row("settleAfterTurns", String(e.settleAfterTurns), "0 = 不收手")}
 ${row("emptyResponseGuard", String(e.emptyResponseGuard), "reasoning-only stop → 宿主重试")}
+${row("fallbackModel", e.fallbackModel || "（关）", e.fallbackModel ? "前几臂都判推脱时换这个模型重发" : "未配置 → 不换模型")}
+${row("fallbackMax", String(e.fallbackMax))}
+${row("retirePromptInject", String(e.retirePromptInject), "自动接管 purge 的注入文件")}
 </table>
 
 <h2>拒绝率（本地会话，只读）</h2>

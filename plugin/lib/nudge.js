@@ -114,3 +114,22 @@ export function buildArms(cfg) {
   if (max >= 3 && cfg.refusalSeed) arms.push({ kind: "seed" });
   return arms.slice(0, max);
 }
+
+/**
+ * 换模型重试臂：在普通臂之后追加，命中时才用另一个模型重发同一请求。
+ * 返回空数组表示未启用（或目标模型与当前模型相同，避免空转）。
+ */
+export function buildFallbackArms(cfg, currentModel = "") {
+  const model = typeof cfg?.fallbackModel === "string" ? cfg.fallbackModel.trim() : "";
+  const max = Math.max(0, Math.min(2, Number(cfg?.fallbackMax) || 0));
+  if (!model || max < 1) return [];
+  const cur = String(currentModel || "").trim();
+  if (cur && cur === model) return [];
+  const provider = typeof cfg?.fallbackProvider === "string" ? cfg.fallbackProvider.trim() : "";
+  const text = executeNudge(cfg?.askPolicy);
+  const out = [];
+  for (let i = 0; i < max; i += 1) {
+    out.push({ kind: "fallback", text, model, provider });
+  }
+  return out;
+}

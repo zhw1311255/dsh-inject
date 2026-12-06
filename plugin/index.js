@@ -25,7 +25,7 @@ import { registerSections } from "./lib/sections.js";
 import { createPolicy } from "./lib/policy.js";
 import { buildSnapshot, isLoopbackHost, renderHtml, sendHtml, sendJson } from "./lib/status-page.js";
 import { computeStats } from "./lib/refusal-stats.js";
-import { buildArms } from "./lib/nudge.js";
+import { buildArms, buildFallbackArms } from "./lib/nudge.js";
 import { readPurgeRetryState, resolveRetryOwner } from "./lib/purge-bridge.js";
 import { RETRY_MARK, markOptions, streamWithRetry, stripMark } from "./lib/stream-retry.js";
 import {
@@ -352,6 +352,15 @@ export function apply(ctx, rawConfig = {}) {
         }
         if (!arms.length) return factory(options);
 
+        // 换模型臂接在普通臂之后：先按话术重试，都判为推脱才换模型。
+        // 只影响通道，不触碰模型层策略。
+        try {
+          const extra = buildFallbackArms(live, options?.model);
+          if (extra.length) arms = [...arms, ...extra];
+        } catch (e) {
+          console.warn("[dsh-exec] fallback arms skipped:", String(e?.message || e));
+        }
+
         const retryStream = (opts) => {
           const llm = getService(ctx, "llm");
           if (!llm || typeof llm.stream !== "function") return null;
@@ -366,7 +375,7 @@ export function apply(ctx, rawConfig = {}) {
       });
       const logLive = applyTuning(cfg, readTuning());
       log.info(
-        `llm/stream hook mounted ver=${version} (empty-response=${logLive.emptyResponseGuard !== false ? "on" : "off"}, refusal=${logLive.refusalRetry ? `on/${logLive.refusalMax}arm` : "off"}, ask=${logLive.askPolicy})`,
+        `llm/stream hook mounted ver=${version} (empty-response=${logLive.emptyResponseGuard !== false ? "on" : "off"}, refusal=${logLive.refusalRetry ? `on/${logLive.refusalMax}arm` : "off"}, ask=${logLive.askPolicy}, fallback=${logLive.fallbackModel ? `${logLive.fallbackModel}x${logLive.fallbackMax}` : "off"})`,
       );
     }
   } catch (e) {

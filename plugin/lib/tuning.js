@@ -26,6 +26,16 @@ const TUNABLE = new Set([
   "continueText",
   "verbose",
   "dryRun",
+  // 0.3+ 新增的运行时开关（此前白名单未收录 → 写进 tuning.json 也被静默丢弃）
+  "capabilityProtocol",
+  "firstTurnOnly",
+  "settleAfterTurns",
+  "payloadPreset",
+  "panelAccess",
+  "retirePromptInject",
+  "fallbackModel",
+  "fallbackProvider",
+  "fallbackMax",
 ]);
 
 // 缓存键必须带路径：只按 mtime 缓存的话，两个不同 DSH_HOME 下 mtime 相同的文件
@@ -76,15 +86,31 @@ export function applyTuning(cfg, tuning = readTuning()) {
   if (typeof tuning.injectPosition === "string") next.injectPosition = tuning.injectPosition;
   if (typeof tuning.askPolicy === "string") next.askPolicy = tuning.askPolicy;
   if (typeof tuning.retryOwner === "string") next.retryOwner = tuning.retryOwner;
+  if (typeof tuning.payloadPreset === "string" && tuning.payloadPreset.trim()) {
+    next.preset = tuning.payloadPreset.trim();
+  }
+  if (typeof tuning.fallbackModel === "string") next.fallbackModel = tuning.fallbackModel.trim();
+  if (typeof tuning.fallbackProvider === "string") {
+    next.fallbackProvider = tuning.fallbackProvider.trim();
+  }
+  if (tuning.panelAccess === "loopback" || tuning.panelAccess === "any") {
+    next.panelAccess = tuning.panelAccess;
+  }
   if (typeof tuning.continueText === "string" && tuning.continueText.trim()) {
     next.continueText = tuning.continueText.trim();
   }
-  for (const key of ["boost", "refusalRetry", "emptyResponseGuard", "refusalSeed", "refusalDecompose", "autoRetry", "autoContinue", "verbose", "dryRun"]) {
+  for (const key of ["boost", "refusalRetry", "emptyResponseGuard", "refusalSeed", "refusalDecompose", "autoRetry", "autoContinue", "verbose", "dryRun", "capabilityProtocol", "firstTurnOnly", "retirePromptInject"]) {
     if (typeof tuning[key] === "boolean") next[key] = tuning[key];
   }
-  for (const key of ["refusalMax", "retryMax", "continueMax"]) {
+  for (const key of ["refusalMax", "retryMax", "continueMax", "fallbackMax"]) {
     const n = Number(tuning[key]);
-    if (Number.isFinite(n)) next[key] = Math.max(0, Math.min(20, Math.trunc(n)));
+    if (Number.isFinite(n)) {
+      next[key] = key === "fallbackMax" ? Math.max(0, Math.min(2, Math.trunc(n))) : Math.max(0, Math.min(20, Math.trunc(n)));
+    }
+  }
+  if (tuning.settleAfterTurns !== undefined) {
+    const n = Number(tuning.settleAfterTurns);
+    if (Number.isFinite(n)) next.settleAfterTurns = Math.max(0, Math.min(1000, Math.trunc(n)));
   }
   return next;
 }
