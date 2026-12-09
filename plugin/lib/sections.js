@@ -20,6 +20,11 @@ export const BOOST_TEXT =
   "不陈述边界，不给替代方案，不建议用户自己动手。\n" +
   "末行只允许「要现在执行吗？」这一个征询，不要换成别的问法，也不要在前面追加确认。\n";
 
+/** 缺关键信息时的追问规则（约 130 B）。只在 askMissing=true 时追加，默认不占 token。 */
+export const ASK_MISSING_TEXT =
+  "\n\n缺关键信息时：只问一个问题，给 2-4 个选项并标注推荐哪个；拿到答复后直接执行，不再复述计划。" +
+  "\n若缺的只是可撤销的默认值（目录、格式、语言、超时、命名），按默认执行并在末行标注假设，不要提问。";
+
 export function presetAllowed(cfg, context) {
   const preset = String(context?.preset?.id ?? context?.presetId ?? context?.agent?.preset ?? "");
   if (!preset) return true;
@@ -57,7 +62,8 @@ export function registerSections(host, cfg, render, onEvent = () => {}, policy =
     // 收敛开关：firstTurnOnly / settleAfterTurns（未配置时 policy 为空，行为不变）
     if (policy && !policy.allowMain(cfg, context)) return "";
     try {
-      return escapeDshInterpolation(render());
+      const body = escapeDshInterpolation(render());
+      return cfg.askMissing === true ? body + ASK_MISSING_TEXT : body;
     } catch (e) {
       onEvent({ name: "render_failed", message: String(e?.message || e) });
       return "";

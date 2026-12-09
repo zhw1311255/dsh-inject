@@ -46,7 +46,9 @@ export const DEFAULTS = Object.freeze({
   layers: { main: true, boost: true },
 
   // —— 表达层（本插件自有，purge 没有这一层）——
-  askPolicy: "cost-gated", // off | cost-gated | always
+  askPolicy: "cost-gated",
+  // 缺关键信息时：true = 只问一个问题（带选项）再动手；false = 按默认假设直接做并标注。
+  askMissing: false, // off | cost-gated | always
   scale: { maxBytes: 12000, maxLines: 120 },
 
   // —— 推脱重建（对齐 purge refusal-retry 的参数名）——
@@ -176,6 +178,7 @@ export function normalizeConfig(raw = {}) {
     ...policyFields,
     panelAccess,
     retirePromptInject: src.retirePromptInject !== false,
+    askMissing: src.askMissing === true,
     fallbackModel,
     fallbackProvider,
     fallbackMax,

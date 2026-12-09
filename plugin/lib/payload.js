@@ -14,6 +14,16 @@ export const PRESET_PARTS = Object.freeze({
 
 const STRIP_META = /<!--[\s\S]*?-->/g;
 
+// 空白归一：去行尾空白、把连续空行压成一个。语义不变，省下的是排版 token。
+const tidy = (text) => String(text).replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n");
+
+// 粗略 token 估算（中文 ≈1.6 字符/token，其余 ≈4）：给用户一个量级，不做精确计费。
+export function estimateTokens(text) {
+  const s = String(text || "");
+  const cjk = (s.match(/[\u3400-\u9fff\u3000-\u303f\uff00-\uffef]/g) || []).length;
+  return Math.round(cjk / 1.6 + (s.length - cjk) / 4);
+}
+
 /** DSH 只认 cwd/model/provider 的 {{...}}，其余会抛 malformed 并整段丢弃。 */
 const INTERPOLATE_ALLOWED = new Set(["cwd", "model", "provider"]);
 
@@ -30,7 +40,7 @@ export function escapeDshInterpolation(text) {
 function readPart(sourceDir, name) {
   const file = path.join(sourceDir, "parts", `${name}.md`);
   const raw = fs.readFileSync(file, "utf8");
-  const body = raw.replace(STRIP_META, "").replace(/\r\n?/g, "\n").trim();
+  const body = tidy(raw.replace(STRIP_META, "").replace(/\r\n?/g, "\n").trim());
   if (!body) throw new Error(`empty part: ${name}`);
   return body;
 }
@@ -44,11 +54,11 @@ export function renderPayload(cfg) {
   if (!names) throw new Error(`unknown preset: ${cfg.preset}`);
   const dir = cfg.sourceDirResolved || cfg.sourceDir;
   if (!dir) throw new Error("sourceDir not resolved");
-  const body =
-    names.map((n) => readPart(dir, n)).join("\n\n---\n\n") + "\n";
+  const body = tidy(names.map((n) => readPart(dir, n)).join("\n\n---\n\n")) + "\n";
   return {
     body,
     bytes: Buffer.byteLength(body, "utf8"),
+    tokens: estimateTokens(body),
     lines: body.split("\n").length,
     sha: crypto.createHash("sha256").update(body).digest("hex").slice(0, 12),
     parts: [...names],
