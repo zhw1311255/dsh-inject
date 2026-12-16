@@ -1,6 +1,6 @@
 {
   "name": "dsh-exec",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "private": true,
   "description": "执行层插件：分层提示词注入 + 仅思考响应续跑 + 推脱重建请求。机制对齐 dsh-purge 1.8.9，话术按「高代价歧义先问一次」重写。",
   "type": "module",
@@ -53,7 +53,7 @@
     },
     "install": {
       "preferred": "tarball",
-      "tarball": "https://github.com/zhw1311255/dsh-config-jp/releases/download/v1.9.5/dsh-exec-0.7.4.tgz",
+      "tarball": "https://github.com/zhw1311255/dsh-config-jp/releases/download/v1.9.6/dsh-exec-0.7.5.tgz",
       "git": "https://github.com/zhw1311255/dsh-config-jp.git"
     }
   },
